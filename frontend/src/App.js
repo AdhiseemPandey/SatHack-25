@@ -6,6 +6,7 @@ import HomePage from './components/HomePage';
 import EmailScannerPage from './components/EmailScannerPage';
 import TransactionScannerPage from './components/TransactionScannerPage';
 import DailyUsageScannerPage from './components/DailyUsageScannerPage';
+import { securityApi } from './api';
 
 // Global Styles
 const GlobalStyle = createGlobalStyle`
@@ -16,9 +17,9 @@ const GlobalStyle = createGlobalStyle`
   }
 
   :root {
-    --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-    --secondary-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
-    --success-color: #10b981;
+    --primary-gradient: radial-gradient(circle at 16% 8%, #163f62 0, transparent 31%), radial-gradient(circle at 87% 18%, #20246a 0, transparent 29%), #07111d;
+    --secondary-gradient: linear-gradient(135deg, #23d5b5 0%, #467bff 100%);
+    --success-color: #23d5b5;
     --warning-color: #f59e0b;
     --danger-color: #ef4444;
     --safe-color: #10b981;
@@ -34,7 +35,7 @@ const GlobalStyle = createGlobalStyle`
       'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue', sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    background: var(--primary-gradient);
+    background: #07111d;
     min-height: 100vh;
     color: #1f2937;
     line-height: 1.6;
@@ -74,8 +75,19 @@ const gradientAnimation = keyframes`
 const AppContainer = styled.div`
   min-height: 100vh;
   background: var(--primary-gradient);
-  background-size: 400% 400%;
-  animation: ${gradientAnimation} 15s ease infinite;
+  position: relative;
+  overflow: hidden;
+
+  &::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: .34;
+    background-image: linear-gradient(rgba(144, 187, 220, .05) 1px, transparent 1px), linear-gradient(90deg, rgba(144, 187, 220, .05) 1px, transparent 1px);
+    background-size: 42px 42px;
+    mask-image: linear-gradient(to bottom, black, transparent 76%);
+  }
 `;
 
 function App() {
@@ -83,24 +95,21 @@ function App() {
 
   // Check backend health on component mount
   useEffect(() => {
+    let cancelled = false;
     const checkBackendHealth = async () => {
       try {
-        const response = await fetch('http://localhost:5000/api/health');
-        if (response.ok) {
-          setBackendStatus('connected');
-        } else {
-          setBackendStatus('error');
-        }
+        await securityApi.health();
+        if (!cancelled) setBackendStatus('connected');
       } catch (error) {
         console.error('Backend health check failed:', error);
-        setBackendStatus('error');
+        if (!cancelled) setBackendStatus('error');
       }
     };
 
     checkBackendHealth();
     const interval = setInterval(checkBackendHealth, 30000);
 
-    return () => clearInterval(interval);
+    return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
   return (

@@ -1,5 +1,5 @@
 const express = require('express');
-const axios = require('axios');
+
 const router = express.Router();
 
 // Enhanced Threat Intelligence Database
@@ -9,10 +9,10 @@ class ThreatIntelligence {
     this.suspiciousPatterns = new Map();
     this.trustedSources = new Set();
     this.lastUpdated = Date.now();
-    this.updateInterval = 60 * 60 * 1000; // 1 hour
+    this.updateInterval = null; // Static demonstration data
     
     this.initializeDatabase();
-    this.startPeriodicUpdates();
+
   }
 
   initializeDatabase() {
@@ -44,116 +44,12 @@ class ThreatIntelligence {
     console.log(`Threat database initialized with ${this.maliciousAddresses.size} entries`);
   }
 
-  async updateFromExternalSources() {
-    console.log('Updating threat intelligence from external sources...');
-    
-    try {
-      // Free threat intelligence sources
-      const sources = [
-        this.fetchCommunityThreats(),
-        this.analyzePatternUpdates()
-      ];
-
-      await Promise.allSettled(sources);
-      this.lastUpdated = Date.now();
-      
-      console.log(`Threat database updated. Total entries: ${this.maliciousAddresses.size}`);
-    } catch (error) {
-      console.error('Failed to update threat intelligence:', error);
-    }
-  }
-
-  async fetchCommunityThreats() {
-    try {
-      // Simulate fetching from community sources
-      // In production, this would integrate with community threat feeds
-      const communityThreats = [
-        { address: '0x742d35Cc6634C0532925a3b8D3Bf5d1C4f1E8a1f', type: 'suspicious', confidence: 70 },
-        { address: '0x1f9090aaE28b8a3dCeaDf281B0F12828e676c326', type: 'scam', confidence: 82 }
-      ];
-
-      communityThreats.forEach(threat => {
-        const normalizedAddress = threat.address.toLowerCase();
-        if (!this.maliciousAddresses.has(normalizedAddress)) {
-          this.maliciousAddresses.set(normalizedAddress, {
-            ...threat,
-            reportedAt: Date.now(),
-            lastReported: Date.now(),
-            reportCount: 1,
-            source: 'community_zkp'
-          });
-        }
-      });
-
-      console.log(`Added ${communityThreats.length} community threats`);
-    } catch (error) {
-      console.error('Community threat fetch failed:', error);
-    }
-  }
-
-  async analyzePatternUpdates() {
-    try {
-      // Analyze and update patterns based on recent activity
-      // This is where machine learning patterns would be updated
-      console.log('Updated threat patterns based on recent activity');
-    } catch (error) {
-      console.error('Pattern analysis failed:', error);
-    }
-  }
-
-  startPeriodicUpdates() {
-    setInterval(() => {
-      this.updateFromExternalSources();
-    }, this.updateInterval);
-  }
-
-  reportThreat(address, proof, threatData) {
-    const normalizedAddress = address.toLowerCase();
-    
-    // Verify ZKP (in real implementation)
-    if (!this.verifyZKP(proof)) {
-      return { success: false, error: 'Invalid proof' };
-    }
-
-    const existingThreat = this.maliciousAddresses.get(normalizedAddress);
-    
-    if (existingThreat) {
-      // Update existing threat
-      existingThreat.reportCount += 1;
-      existingThreat.lastReported = Date.now();
-      existingThreat.confidence = Math.min(100, existingThreat.confidence + 5);
-      existingThreat.sources = existingThreat.sources || new Set();
-      existingThreat.sources.add('community_zkp');
-    } else {
-      // Add new threat
-      this.maliciousAddresses.set(normalizedAddress, {
-        address: normalizedAddress,
-        type: threatData?.type || 'suspicious',
-        confidence: 70, // Initial confidence
-        reportedAt: Date.now(),
-        lastReported: Date.now(),
-        reportCount: 1,
-        source: 'community_zkp',
-        proof: proof,
-        sources: new Set(['community_zkp'])
-      });
-    }
-
-    return { success: true, address: normalizedAddress };
-  }
-
-  verifyZKP(proof) {
-    // Mock ZKP verification
-    // In production, this would use actual zero-knowledge proof verification
-    return proof && typeof proof === 'string' && proof.startsWith('zkp_');
-  }
-
   isAddressMalicious(address) {
     const normalizedAddress = address?.toLowerCase();
     if (!normalizedAddress) return false;
     
     const threat = this.maliciousAddresses.get(normalizedAddress);
-    return threat && threat.confidence > 75;
+    return Boolean(threat && threat.confidence > 75);
   }
 
   getThreatInfo(address) {
@@ -228,47 +124,9 @@ router.get('/malicious-addresses', (req, res) => {
   });
 });
 
-// POST - Report a threat with ZKP
+// Do not treat a string prefix as a verified proof.
 router.post('/report-threat', (req, res) => {
-  try {
-    const { address, proof, threatData } = req.body;
-
-    if (!address || !proof) {
-      return res.status(400).json({
-        success: false,
-        error: 'Address and ZKP proof are required'
-      });
-    }
-
-    // Basic address validation
-    if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
-      return res.status(400).json({
-        success: false,
-        error: 'Invalid Ethereum address format'
-      });
-    }
-
-    const result = threatIntel.reportThreat(address, proof, threatData);
-
-    if (result.success) {
-      res.json({
-        success: true,
-        message: 'Threat reported successfully with ZKP verification',
-        address: result.address,
-        reportedAt: new Date().toISOString(),
-        confidence: threatIntel.getThreatInfo(result.address)?.confidence || 70
-      });
-    } else {
-      res.status(400).json(result);
-    }
-
-  } catch (error) {
-    console.error('Threat report error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to report threat'
-    });
-  }
+  res.status(501).json({ error: 'Anonymous proof verification is not implemented.' });
 });
 
 // GET - Check specific address
@@ -310,15 +168,8 @@ router.get('/statistics', (req, res) => {
   });
 });
 
-// POST - Manual threat update trigger
 router.post('/update-now', (req, res) => {
-  threatIntel.updateFromExternalSources();
-  res.json({
-    success: true,
-    message: 'Threat intelligence update triggered',
-    updating: true,
-    lastUpdated: threatIntel.lastUpdated
-  });
+  res.status(501).json({ error: 'This demo uses a static watchlist.' });
 });
 
 // GET - Health check for threat intelligence

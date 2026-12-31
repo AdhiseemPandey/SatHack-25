@@ -349,41 +349,25 @@ class AdvancedEmailSpamModel:
         """Train the advanced spam detection model"""
         print("🚀 Training Advanced Email Spam Model...")
         
-        if use_accumulated_data:
-            # Use accumulated data from storage
-            emails, labels = data_storage.get_email_data()
-            stats = data_storage.get_stats()['emails']
-            
-            print(f"📊 Using accumulated data: {stats['total_samples']} samples")
-            print(f"📊 Legitimate: {stats['legitimate_count']}, Spam: {stats['spam_count']}")
-            
-            if len(emails) >= 4:  # Minimum samples needed
-                X, y = self.prepare_training_data(emails, labels, use_tfidf)
-            else:
-                print("📝 Insufficient accumulated data, using sample data...")
-                sample_data = self._get_sample_data()
-                X, y = self.prepare_training_data(sample_data['emails'], sample_data['labels'], use_tfidf)
-        else:
-            # Use only sample data
-            print("📝 Using sample data only...")
-            sample_data = self._get_sample_data()
-            X, y = self.prepare_training_data(sample_data['emails'], sample_data['labels'], use_tfidf)
-        
-        print(f"📊 Data shape: {X.shape}")
-        
-        # Adjust for small datasets
-        n_samples = len(X)
-        if n_samples < 10:
-            test_size = 0.2
-            use_tfidf = False
-        
-        # Split data
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=test_size, random_state=42, stratify=y
+        emails, labels = data_storage.get_email_data() if use_accumulated_data else ([], [])
+        if min(labels.count(0), labels.count(1)) < 2:
+            sample = self._get_sample_data()
+            emails, labels = sample['emails'], sample['labels']
+            use_accumulated_data = False
+
+        # Hold out emails before learning the vocabulary or term weights.
+        train, test, y_train, y_test = train_test_split(
+            emails, labels, test_size=2 if len(emails) < 10 else test_size,
+            random_state=42, stratify=labels
         )
-        
-        print(f"📊 Training set: {X_train.shape}, Test set: {X_test.shape}")
-        
+        use_tfidf = use_tfidf and len(train) >= 5
+        self.vectorizer = None
+        X_train, y_train = self.prepare_training_data(train, y_train, use_tfidf)
+        X_test, y_test = self.prepare_training_data(test, y_test, False)
+        if use_tfidf:
+            terms = self.vectorizer.transform([self.preprocess_text(x) for x in test])
+            X_test = np.hstack([X_test, terms.toarray()])
+
         # Scale features
         X_train_scaled = self.scaler.fit_transform(X_train)
         X_test_scaled = self.scaler.transform(X_test)
@@ -394,7 +378,7 @@ class AdvancedEmailSpamModel:
             learning_rate=0.1,
             max_depth=4,
             random_state=42,
-            subsample=0.8
+            subsample=1.0
         )
         
         # Train model
@@ -405,7 +389,7 @@ class AdvancedEmailSpamModel:
         test_accuracy = self.model.score(X_test_scaled, y_test) if len(X_test) > 0 else 0
         
         # Cross-validation
-        cv_folds = min(3, len(X_train_scaled) // 2)
+        cv_folds = min(3, int(np.bincount(y_train).min()))
         if cv_folds >= 2:
             cv_scores = cross_val_score(self.model, X_train_scaled, y_train, cv=cv_folds)
             cv_mean = cv_scores.mean()
@@ -424,18 +408,16 @@ class AdvancedEmailSpamModel:
             'cv_std_accuracy': cv_std,
             'used_tfidf': use_tfidf,
             'used_accumulated_data': use_accumulated_data,
-            'total_samples': len(X),
+            'total_samples': len(emails),
             'trained_at': datetime.now().isoformat()
         }
         
-        # Save metadata to storage
-        data_storage.save_model_metadata('email_scanner', self.model_metadata)
         
         print(f"✅ Model training completed!")
         print(f"📊 Training Accuracy: {train_accuracy:.4f}")
         print(f"📊 Test Accuracy: {test_accuracy:.4f}")
         print(f"📊 Cross-Validation: {cv_mean:.4f} ± {cv_std:.4f}")
-        print(f"📊 Total Samples Used: {len(X)}")
+        print(f"📊 Total Samples Used: {len(emails)}")
         
         # Print classification report if we have test samples
         if len(X_test) > 0:
@@ -484,35 +466,11 @@ class AdvancedEmailSpamModel:
         features = self.extract_advanced_features(email_text)
         structural_features = np.array([list(features.values())], dtype=float)
         
-        # Handle feature dimension mismatch
-        if self.model_metadata.get('used_tfidf', False) and self.vectorizer:
-            try:
-                # Process text for TF-IDF
-                processed_text = self.preprocess_text(email_text)
-                tfidf_features = self.vectorizer.transform([processed_text]).toarray()
-                
-                # Combine features
-                X = np.hstack([structural_features, tfidf_features])
-            except Exception as e:
-                print(f"⚠️  TF-IDF transformation failed: {e}, using structural features only")
-                X = structural_features
-        else:
-            X = structural_features
-        
-        # Ensure feature dimensions match training
-        expected_features = self.scaler.n_features_in_ if hasattr(self.scaler, 'n_features_in_') else X.shape[1]
-        
-        if X.shape[1] != expected_features:
-            print(f"⚠️  Feature dimension mismatch: got {X.shape[1]}, expected {expected_features}")
-            # Pad or truncate features to match expected dimensions
-            if X.shape[1] < expected_features:
-                # Pad with zeros
-                padding = np.zeros((X.shape[0], expected_features - X.shape[1]))
-                X = np.hstack([X, padding])
-            else:
-                # Truncate
-                X = X[:, :expected_features]
-        
+        X = structural_features
+        if self.model_metadata.get('used_tfidf', False):
+            terms = self.vectorizer.transform([self.preprocess_text(email_text)])
+            X = np.hstack([X, terms.toarray()])
+
         try:
             # Scale features
             X_scaled = self.scaler.transform(X)

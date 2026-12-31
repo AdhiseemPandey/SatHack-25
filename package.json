@@ -1,7 +1,7 @@
 {
   "name": "sovereign-identity-guardian",
   "version": "1.0.0",
-  "description": "Zero-Knowledge AI Security Scanner for Web3 Transactions and Email Security",
+  "description": "Email, Ethereum transaction and activity log risk scanners",
   "main": "index.js",
   "scripts": {
     "dev": "concurrently \"npm run dev:backend\" \"npm run dev:frontend\"",
@@ -10,12 +10,13 @@
     "install:all": "npm run install:backend && npm run install:frontend && npm run install:ai",
     "install:backend": "cd backend && npm install",
     "install:frontend": "cd frontend && npm install",
-    "install:ai": "cd ai-models && pip install -r requirements.txt",
+    "install:ai": "node scripts/models.js install",
     "build": "cd frontend && npm run build",
     "start": "cd backend && npm start",
-    "train:ai": "cd ai-models && python train_all_models.py",
-    "setup": "./setup.sh",
-    "deploy": "./deploy.sh"
+    "train:ai": "node scripts/models.js train",
+    "setup": "npm install && npm run install:all && npm run train:ai",
+    "test": "npm --prefix backend test",
+    "deploy": "bash deploy.sh"
   },
   "keywords": [
     "web3",

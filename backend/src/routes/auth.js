@@ -5,6 +5,19 @@ const router = express.Router();
 
 // In-memory user storage (replace with MongoDB in production)
 const users = new Map();
+const { randomBytes, randomUUID } = require('crypto');
+const secret = process.env.JWT_SECRET || randomBytes(32);
+
+router.use(['/login', '/register'], (req, res, next) => {
+  const { email, password, username } = req.body;
+  if (typeof email !== 'string' || !/^\S+@\S+\.\S+$/.test(email) ||
+      typeof password !== 'string' || Buffer.byteLength(password) > 72 ||
+      (req.baseUrl.endsWith('/register') && (typeof username !== 'string' || !username.trim()))) {
+    return res.status(400).json({ error: 'Invalid account details' });
+  }
+  req.body.email = email.trim().toLowerCase();
+  next();
+});
 
 // User registration
 router.post('/register', async (req, res) => {
@@ -37,9 +50,10 @@ router.post('/register', async (req, res) => {
     // Hash password
     const hashedPassword = await bcrypt.hash(password, 12);
 
+    if (users.has(email)) return res.status(409).json({ error: 'User already exists' });
     // Create user
     const user = {
-      id: Date.now().toString(),
+      id: randomUUID(),
       email,
       username,
       password: hashedPassword,
@@ -60,7 +74,7 @@ router.post('/register', async (req, res) => {
         email: user.email,
         username: user.username
       },
-      process.env.JWT_SECRET,
+      secret,
       { expiresIn: '24h' }
     );
 
@@ -128,7 +142,7 @@ router.post('/login', async (req, res) => {
         email: user.email,
         username: user.username
       },
-      process.env.JWT_SECRET,
+      secret,
       { expiresIn: '24h' }
     );
 
@@ -166,10 +180,10 @@ router.post('/verify', (req, res) => {
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, secret);
     
     // Get user data
-    const user = Array.from(users.values()).find(u => u.email === decoded.email);
+    const user = Array.from(users.values()).find(u => u.email === decoded.email && u.id === decoded.userId);
     
     if (!user) {
       return res.status(401).json({
@@ -209,8 +223,8 @@ router.put('/preferences', (req, res) => {
       });
     }
 
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = Array.from(users.values()).find(u => u.email === decoded.email);
+    const decoded = jwt.verify(token, secret);
+    const user = Array.from(users.values()).find(u => u.email === decoded.email && u.id === decoded.userId);
 
     if (!user) {
       return res.status(404).json({

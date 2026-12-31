@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
-import axios from 'axios';
+import { getApiError, securityApi } from '../api';
 
 const ScannerContainer = styled.div`
   display: flex;
@@ -392,6 +392,7 @@ function DailyUsageScanner({ backendStatus }) {
 
   const scanActivities = async () => {
     if (!activityData.trim()) return;
+    let progressInterval;
 
     setScanning(true);
     setError(null);
@@ -401,7 +402,7 @@ function DailyUsageScanner({ backendStatus }) {
     try {
       validateActivityData(activityData);
 
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setProgress(prev => {
           if (prev >= 90) {
             clearInterval(progressInterval);
@@ -412,10 +413,7 @@ function DailyUsageScanner({ backendStatus }) {
       }, 200);
 
       // Make API call to backend
-      const response = await axios.post('http://localhost:5000/api/daily-usage/scan', {
-        activityData: activityData,
-        activityType: selectedActivity
-      });
+      const response = await securityApi.scanDailyUsage(activityData, selectedActivity);
 
       clearInterval(progressInterval);
       setProgress(100);
@@ -427,16 +425,11 @@ function DailyUsageScanner({ backendStatus }) {
       }, 500);
 
     } catch (error) {
+      clearInterval(progressInterval);
       setScanning(false);
       setProgress(0);
       
-      if (error.response?.data?.error) {
-        setError(error.response.data.error);
-      } else if (error.message) {
-        setError(error.message);
-      } else {
-        setError('Failed to scan activities. Please try again.');
-      }
+      setError(getApiError(error, 'Failed to scan activities. Please try again.'));
       
       console.error('Activity scan error:', error);
     }
@@ -589,19 +582,19 @@ function DailyUsageScanner({ backendStatus }) {
               <ResultContent>
                 <StatsGrid>
                   <StatItem>
-                    <StatValue>{result.statistics?.totalActivities || 'N/A'}</StatValue>
+                    <StatValue>{result.statistics?.totalActivities ?? 'N/A'}</StatValue>
                     <StatLabel>Total Activities</StatLabel>
                   </StatItem>
                   <StatItem>
-                    <StatValue>{result.statistics?.riskFlags || 'N/A'}</StatValue>
+                    <StatValue>{result.statistics?.riskFlags ?? 'N/A'}</StatValue>
                     <StatLabel>Risk Flags</StatLabel>
                   </StatItem>
                   <StatItem>
-                    <StatValue>{result.statistics?.privacyScore || 'N/A'}</StatValue>
+                    <StatValue>{result.statistics?.privacyScore ?? 'N/A'}</StatValue>
                     <StatLabel>Privacy Score</StatLabel>
                   </StatItem>
                   <StatItem>
-                    <StatValue>{result.statistics?.timeSpent || 'N/A'}</StatValue>
+                    <StatValue>{result.statistics?.timeSpent ?? 'N/A'}</StatValue>
                     <StatLabel>Time Spent</StatLabel>
                   </StatItem>
                 </StatsGrid>
@@ -648,10 +641,10 @@ function DailyUsageScanner({ backendStatus }) {
                       <strong>Activity Type:</strong> {result.activityType || selectedActivity}
                     </p>
                     <p style={{ marginBottom: '8px', color: '#475569' }}>
-                      <strong>Threats Detected:</strong> {result.analysis?.threatsDetected || 'N/A'}
+                      <strong>Threats Detected:</strong> {result.analysis?.threatsDetected ?? 'N/A'}
                     </p>
                     <p style={{ marginBottom: '8px', color: '#475569' }}>
-                      <strong>Privacy Concerns:</strong> {result.analysis?.privacyConcerns || 'N/A'}
+                      <strong>Privacy Concerns:</strong> {result.analysis?.privacyConcerns ?? 'N/A'}
                     </p>
                     <p style={{ color: '#475569' }}>
                       <strong>Behavior Patterns:</strong> {result.analysis?.behaviorPatterns?.join(', ') || 'Normal patterns'}
@@ -659,31 +652,7 @@ function DailyUsageScanner({ backendStatus }) {
                   </div>
                 </Section>
 
-                {result.zkpData && (
-                  <Section>
-                    <SectionTitle>
-                      <span>🔒</span>
-                      Zero-Knowledge Proof
-                    </SectionTitle>
-                    <div style={{ background: '#f8fafc', padding: '16px', borderRadius: '8px' }}>
-                      <p style={{ color: '#475569', marginBottom: '8px' }}>
-                        ZK-Proof generated for anonymous threat intelligence contribution.
-                      </p>
-                      <code style={{ 
-                        background: '#1e293b', 
-                        color: '#e2e8f0', 
-                        padding: '8px', 
-                        borderRadius: '4px',
-                        fontSize: '0.8rem',
-                        fontFamily: 'Fira Code, monospace',
-                        display: 'block',
-                        overflowX: 'auto'
-                      }}>
-                        {result.zkpData.proofId || 'ZK-Proof generation complete'}
-                      </code>
-                    </div>
-                  </Section>
-                )}
+                <p>Analysis: {result.analysisMethod}</p>
               </ResultContent>
             </ResultCard>
           </ResultSection>

@@ -47,7 +47,7 @@ class DataStorage:
                     self.model_metadata = data.get('model_metadata', {})
                 print(f"✅ Loaded data from {self.data_file}")
             except Exception as e:
-                print(f"⚠️  Error loading data: {e}, starting with empty dataset")
+                raise RuntimeError("Cannot read training data") from e
         else:
             print("📁 No existing data file, starting with empty dataset")
 
@@ -61,11 +61,12 @@ class DataStorage:
                 'model_metadata': self.model_metadata,
                 'last_updated': datetime.now().isoformat()
             }
-            with open(self.data_file, 'w') as f:
+            with open(self.data_file + '.tmp', 'w', encoding='utf-8') as f:
                 json.dump(data, f, indent=2)
+            os.replace(self.data_file + '.tmp', self.data_file)
             print(f"✅ Data saved to {self.data_file}")
         except Exception as e:
-            print(f"❌ Error saving data: {e}")
+            raise RuntimeError("Cannot save training data") from e
 
     def add_email_sample(self, email, label, source="manual", description=""):
         """Add an email sample to accumulated data"""

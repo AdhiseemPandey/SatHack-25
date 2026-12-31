@@ -20,4 +20,10 @@ Modern UI/UX - Beautiful gradients, animations, and professional styling
 
 
 npm install 
-npm start 
+npm start
+
+### API configuration
+
+All requests use one configurable API client. To use a deployed backend, create
+`frontend/.env` with `REACT_APP_API_URL=https://api.example.com`. Local development
+defaults to `http://localhost:5000`; production defaults to same-origin `/api`.

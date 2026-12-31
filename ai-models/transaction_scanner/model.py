@@ -22,16 +22,13 @@ import sys
 # Add the parent directory to Python path to import data_storage
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# Import data_storage - choose ONE of these options:
-from data_storage import DataStorage  # If you have a DataStorage class
-# OR if it's a module:
-# import data_storage
-
-# Initialize data_storage
-data_storage = DataStorage()  # or however it should be initialized
-# =========================
+from data_storage import data_storage
 
 warnings.filterwarnings('ignore')
+
+def parse_quantity(value):
+    return int(value, 16) if isinstance(value, str) and value.lower().startswith('0x') else int(value)
+
 
 class AdvancedTransactionRiskModel:
     """
@@ -87,7 +84,7 @@ class AdvancedTransactionRiskModel:
             features['address_similarity'] = self.calculate_address_similarity(from_address, to_address)
             
             # Value-based features
-            value_wei = int(transaction_data.get('value', 0), 16) if transaction_data.get('value') else 0
+            value_wei = parse_quantity(transaction_data['value']) if transaction_data.get('value') else 0
             value_eth = value_wei / 10**18
             
             features['value_eth'] = value_eth
@@ -96,8 +93,8 @@ class AdvancedTransactionRiskModel:
             features['is_very_high_value'] = int(value_eth > 10.0)
             
             # Gas features
-            gas_price = int(transaction_data.get('gasPrice', 0), 16) if transaction_data.get('gasPrice') else 0
-            gas_limit = int(transaction_data.get('gas', 0), 16) if transaction_data.get('gas') else 21000
+            gas_price = parse_quantity(transaction_data['gasPrice']) if transaction_data.get('gasPrice') else 0
+            gas_limit = parse_quantity(transaction_data['gas']) if transaction_data.get('gas') else 21000
             
             features['gas_price_gwei'] = gas_price / 10**9
             features['gas_limit'] = gas_limit
@@ -127,19 +124,9 @@ class AdvancedTransactionRiskModel:
             features['suspicious_score'] = self.calculate_suspicious_score(transaction_data)
             features['risk_pattern_count'] = self.count_risk_patterns(transaction_data)
             
-            # Network context features (simulated)
-            features['hour_of_day'] = pd.Timestamp.now().hour
-            features['day_of_week'] = pd.Timestamp.now().dayofweek
-            
-            # Transaction frequency simulation (would be real in production)
-            features['recent_activity'] = np.random.uniform(0, 1)
-            
-        except Exception as e:
-            print(f"Error extracting features: {e}")
-            # Set default values for features in case of error
-            for key in self.get_default_features():
-                features[key] = 0.0
-        
+        except (ValueError, TypeError) as error:
+            raise ValueError("Invalid transaction fields") from error
+
         return features
     
     def hash_method_id(self, method_id):
@@ -215,7 +202,7 @@ class AdvancedTransactionRiskModel:
             score += 50
         
         # Check value
-        value_wei = int(transaction_data.get('value', 0), 16) if transaction_data.get('value') else 0
+        value_wei = parse_quantity(transaction_data['value']) if transaction_data.get('value') else 0
         value_eth = value_wei / 10**18
         if value_eth > 10:
             score += 20
@@ -223,7 +210,7 @@ class AdvancedTransactionRiskModel:
             score += 10
         
         # Check gas
-        gas_price = int(transaction_data.get('gasPrice', 0), 16) if transaction_data.get('gasPrice') else 0
+        gas_price = parse_quantity(transaction_data['gasPrice']) if transaction_data.get('gasPrice') else 0
         if gas_price > 200000000000:
             score += 15
         
@@ -242,12 +229,12 @@ class AdvancedTransactionRiskModel:
         count = 0
         
         # High value
-        value_wei = int(transaction_data.get('value', 0), 16) if transaction_data.get('value') else 0
+        value_wei = parse_quantity(transaction_data['value']) if transaction_data.get('value') else 0
         if value_wei > 10**18:  # > 1 ETH
             count += 1
         
         # High gas price
-        gas_price = int(transaction_data.get('gasPrice', 0), 16) if transaction_data.get('gasPrice') else 0
+        gas_price = parse_quantity(transaction_data['gasPrice']) if transaction_data.get('gasPrice') else 0
         if gas_price > 100000000000:  # > 100 Gwei
             count += 1
         
@@ -326,7 +313,7 @@ class AdvancedTransactionRiskModel:
             print(f"📊 Using accumulated data: {stats['total_samples']} samples")
             print(f"📊 Safe: {stats['safe_count']}, Risky: {stats['risky_count']}")
             
-            if len(transactions) >= 4:  # Minimum samples needed
+            if min(labels.count(0), labels.count(1)) >= 2:  # Minimum samples needed
                 X, y = self.prepare_training_data(transactions, labels)
             else:
                 print("📝 Insufficient accumulated data, using sample data...")
@@ -344,7 +331,7 @@ class AdvancedTransactionRiskModel:
         # For small datasets, adjust test_size to ensure minimum samples per class
         n_samples = len(X)
         if n_samples < 10:
-            test_size = 0.2  # Use smaller test split for very small datasets
+            test_size = 2  # Hold out one example of each class
         
         # Split data
         X_train, X_test, y_train, y_test = train_test_split(
@@ -363,7 +350,7 @@ class AdvancedTransactionRiskModel:
             learning_rate=0.1,
             max_depth=4,
             random_state=42,
-            subsample=0.8
+            subsample=1.0
         )
         
         # Train model
@@ -374,7 +361,7 @@ class AdvancedTransactionRiskModel:
         test_accuracy = self.model.score(X_test_scaled, y_test) if len(X_test) > 0 else 0
         
         # Cross-validation with adjusted folds for small datasets
-        cv_folds = min(3, len(X_train_scaled) // 2)
+        cv_folds = min(3, int(np.bincount(y_train).min()))
         if cv_folds >= 2:
             cv_scores = cross_val_score(self.model, X_train_scaled, y_train, cv=cv_folds)
             cv_mean = cv_scores.mean()
@@ -398,8 +385,6 @@ class AdvancedTransactionRiskModel:
             'trained_at': datetime.now().isoformat()
         }
         
-        # Save metadata to storage
-        data_storage.save_model_metadata('transaction_scanner', self.model_metadata)
         
         print(f"✅ Model training completed!")
         print(f"📊 Training Accuracy: {train_accuracy:.4f}")
@@ -451,7 +436,7 @@ class AdvancedTransactionRiskModel:
         probability = self.model.predict_proba(X_scaled)[0]
         
         # Calculate risk score (0-100)
-        risk_score = int(probability[1] * 100) if prediction == 1 else int(probability[0] * 100)
+        risk_score = int(probability[1] * 100)
         
         # Determine threat level
         threat_level = self.calculate_threat_level(risk_score, features)

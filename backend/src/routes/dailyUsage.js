@@ -1,6 +1,5 @@
 const express = require('express');
-const { spawn } = require('child_process');
-const path = require('path');
+const { runModel } = require('../utils/aiRunner');
 const router = express.Router();
 
 // Daily Usage Scanner Class
@@ -14,39 +13,7 @@ class DailyUsageScanner {
   }
 
   async scanActivitiesWithAI(activityData, activityType = 'general') {
-    return new Promise((resolve, reject) => {
-      const pythonProcess = spawn('python', [
-        path.join(__dirname, '../../../ai-models/daily_usage_scanner/predict.py'),
-        JSON.stringify({ 
-          activity_data: activityData,
-          activity_type: activityType
-        })
-      ]);
-
-      let result = '';
-      let error = '';
-
-      pythonProcess.stdout.on('data', (data) => {
-        result += data.toString();
-      });
-
-      pythonProcess.stderr.on('data', (data) => {
-        error += data.toString();
-      });
-
-      pythonProcess.on('close', (code) => {
-        if (code === 0) {
-          try {
-            const analysis = JSON.parse(result);
-            resolve(analysis);
-          } catch (e) {
-            reject(new Error('Failed to parse AI model response'));
-          }
-        } else {
-          reject(new Error(`AI model failed: ${error}`));
-        }
-      });
-    });
+    return runModel('daily_usage', { activityData, activityType });
   }
 
   async scanActivities(activityData, activityType = 'general') {
@@ -65,46 +32,31 @@ class DailyUsageScanner {
         totalActivities: 0,
         riskFlags: 0,
         privacyScore: 100,
-        timeSpent: '0 hours'
+        timeSpent: null
       },
       aiAnalysis: null,
       timestamp: new Date().toISOString()
     };
 
+    this.ruleBasedAnalysis(activityData, activityType, analysis);
+    analysis.analysisMethod = 'rules';
     try {
-      // Try AI model first
-      try {
-        analysis.aiAnalysis = await this.scanActivitiesWithAI(activityData, activityType);
-        analysis.riskScore = analysis.aiAnalysis.risk_score || 0;
-        analysis.riskLevel = this.determineRiskLevel(analysis.riskScore);
-        
-        if (analysis.aiAnalysis.warnings) {
-          analysis.warnings.push(...analysis.aiAnalysis.warnings);
-        }
-        
-        if (analysis.aiAnalysis.analysis) {
-          analysis.analysis = { ...analysis.analysis, ...analysis.aiAnalysis.analysis };
-        }
-        
-        if (analysis.aiAnalysis.statistics) {
-          analysis.statistics = { ...analysis.statistics, ...analysis.aiAnalysis.statistics };
-        }
-      } catch (aiError) {
-        console.warn('AI model scan failed, using rule-based analysis:', aiError.message);
-        // Fallback to rule-based analysis
-        this.ruleBasedAnalysis(activityData, activityType, analysis);
-      }
-
-      // Generate recommendations if not provided by AI
-      if (!analysis.analysis.recommendations || analysis.analysis.recommendations.length === 0) {
-        analysis.analysis.recommendations = this.generateRecommendations(analysis);
-      }
-
-    } catch (error) {
-      console.error('Activity scan error:', error);
-      analysis.warnings.push('Analysis incomplete due to technical issues');
+      const result = await this.scanActivitiesWithAI(activityData, activityType);
+      analysis.aiAnalysis = result;
+      analysis.analysisMethod = 'model + rules';
+      analysis.riskScore = Math.max(analysis.riskScore, result.risk_score, Math.round(result.features.composite_risk_score || 0));
+      const patterns = result.detected_risks || [];
+      analysis.warnings.push(...patterns);
+      analysis.statistics.riskFlags = Math.max(analysis.statistics.riskFlags, patterns.length);
+      analysis.analysis.threatsDetected = Math.max(analysis.analysis.threatsDetected, patterns.length);
+      analysis.analysis.recommendations = result.recommendations || [];
+    } catch {
+      analysis.warnings.push('Model unavailable. Showing rule-based checks only.');
     }
-
+    analysis.statistics.privacyScore = 100 - analysis.riskScore;
+    analysis.riskLevel = this.determineRiskLevel(analysis.riskScore);
+    analysis.analysis.recommendations.push(...this.generateRecommendations(analysis));
+    analysis.riskLevel = ['low', 'medium', 'high'][analysis.riskLevel];
     return analysis;
   }
 
@@ -113,6 +65,8 @@ class DailyUsageScanner {
     
     // Threat detection patterns
     const threatPatterns = [
+      { pattern: /unauthorized access|brute force|malware|data exfiltration/gi, weight: 70 },
+      { pattern: /failed login|suspicious data export/gi, weight: 40 },
       { pattern: /phishing|scam|fraud/gi, weight: 3 },
       { pattern: /password|login|credentials/gi, weight: 2 },
       { pattern: /banking|financial|crypto/gi, weight: 2 },
@@ -128,6 +82,8 @@ class DailyUsageScanner {
       { pattern: /address|phone number|email/gi, weight: 2 }
     ];
 
+    let threatCount = 0;
+    let privacyCount = 0;
     let threatScore = 0;
     let privacyScore = 0;
 
@@ -135,6 +91,7 @@ class DailyUsageScanner {
     threatPatterns.forEach(pattern => {
       const matches = text.match(pattern.pattern);
       if (matches) {
+        threatCount += matches.length;
         threatScore += matches.length * pattern.weight;
       }
     });
@@ -143,6 +100,7 @@ class DailyUsageScanner {
     privacyPatterns.forEach(pattern => {
       const matches = text.match(pattern.pattern);
       if (matches) {
+        privacyCount += matches.length;
         privacyScore += matches.length * pattern.weight;
       }
     });
@@ -162,7 +120,7 @@ class DailyUsageScanner {
     // Generate statistics
     const lines = activityData.split('\n').filter(line => line.trim());
     analysis.statistics.totalActivities = lines.length;
-    analysis.statistics.riskFlags = Math.floor(threatScore / 5) + Math.floor(privacyScore / 5);
+    analysis.statistics.riskFlags = threatCount + privacyCount;
     analysis.statistics.privacyScore = Math.max(0, 100 - analysis.riskScore);
 
     // Extract time spent
@@ -171,8 +129,8 @@ class DailyUsageScanner {
       analysis.statistics.timeSpent = timeMatch[0];
     }
 
-    analysis.analysis.threatsDetected = Math.floor(threatScore / 10);
-    analysis.analysis.privacyConcerns = Math.floor(privacyScore / 10);
+    analysis.analysis.threatsDetected = threatCount;
+    analysis.analysis.privacyConcerns = privacyCount;
     analysis.analysis.behaviorPatterns = this.detectBehaviorPatterns(activityData);
   }
 
@@ -196,7 +154,7 @@ class DailyUsageScanner {
       patterns.push('Unrecognized activity patterns');
     }
 
-    return patterns.length > 0 ? patterns : ['Normal activity patterns'];
+    return patterns.length > 0 ? patterns : ['No additional patterns identified'];
   }
 
   determineRiskLevel(riskScore) {
@@ -238,7 +196,8 @@ router.post('/scan', async (req, res) => {
   try {
     const { activityData, activityType } = req.body;
 
-    if (!activityData || typeof activityData !== 'string') {
+    if (typeof activityData !== 'string' || !activityData.trim() || activityData.length > 20000 ||
+        (activityType != null && typeof activityType !== 'string')) {
       return res.status(400).json({
         success: false,
         error: 'Valid activity data string is required'
@@ -249,9 +208,6 @@ router.post('/scan', async (req, res) => {
 
     const analysis = await scanner.scanActivities(activityData, activityType || 'general');
 
-    // Generate ZKP-ready data
-    const zkpData = generateZKPData(analysis);
-
     res.json({
       success: true,
       riskLevel: analysis.riskLevel,
@@ -261,7 +217,7 @@ router.post('/scan', async (req, res) => {
       warnings: analysis.warnings,
       statistics: analysis.statistics,
       aiAnalysis: analysis.aiAnalysis,
-      zkpData: zkpData,
+      analysisMethod: analysis.analysisMethod,
       scanId: generateScanId(),
       timestamp: analysis.timestamp
     });
@@ -281,7 +237,8 @@ router.post('/batch-scan', async (req, res) => {
   try {
     const { activities } = req.body;
 
-    if (!Array.isArray(activities) || activities.length === 0) {
+    if (!Array.isArray(activities) || activities.length === 0 || activities.length > 10 ||
+        activities.some(item => typeof item?.data !== 'string' || !item.data.trim() || item.data.length > 20000)) {
       return res.status(400).json({
         success: false,
         error: 'Activities array is required'
@@ -335,24 +292,6 @@ router.post('/batch-scan', async (req, res) => {
     });
   }
 });
-
-// Generate ZKP data
-function generateZKPData(analysis) {
-  return {
-    proofId: `zkp_daily_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    publicSignals: {
-      riskDetected: analysis.riskLevel > 0,
-      riskScore: analysis.riskScore,
-      activityType: analysis.activityType,
-      timestamp: Date.now()
-    },
-    verificationKey: 'mock_verification_key_daily_usage_v1',
-    proof: `mock_zk_proof_${Buffer.from(JSON.stringify({
-      riskLevel: analysis.riskLevel,
-      threats: analysis.analysis.threatsDetected
-    })).toString('base64')}`
-  };
-}
 
 function generateScanId() {
   return `daily_scan_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;

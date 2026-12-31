@@ -6,12 +6,12 @@ import DailyUsageScanner from './DailyUsageScanner';
 
 const PageContainer = styled.div`
   min-height: 100vh;
-  padding: 20px;
+  padding: 24px;
 `;
 
 const Header = styled(motion.header)`
   text-align: center;
-  padding: 20px 20px 40px;
+  padding: 64px 20px 32px;
   color: white;
   max-width: 800px;
   margin: 0 auto;
@@ -21,7 +21,7 @@ const Title = styled.h1`
   font-size: clamp(2rem, 4vw, 3rem);
   font-weight: 700;
   margin-bottom: 16px;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+  letter-spacing: -.035em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -41,11 +41,11 @@ const BackButton = styled(motion.button)`
   position: absolute;
   top: 20px;
   left: 20px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(17, 38, 57, 0.72);
   color: white;
   border: none;
   padding: 12px 20px;
-  border-radius: 12px;
+  border-radius: 10px;
   font-weight: 600;
   cursor: pointer;
   display: flex;
@@ -55,14 +55,18 @@ const BackButton = styled(motion.button)`
   border: 1px solid rgba(255, 255, 255, 0.3);
 
   &:hover {
-    background: rgba(255, 255, 255, 0.3);
+  background: rgba(53, 84, 106, 0.8);
   }
 `;
 
 const ContentContainer = styled.div`
-  max-width: 1000px;
+  max-width: 940px;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 34px;
+  background: #f8fbfd;
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .24);
+  @media (max-width: 620px) { padding: 22px 16px; }
 `;
 
 function DailyUsageScannerPage({ backendStatus }) {

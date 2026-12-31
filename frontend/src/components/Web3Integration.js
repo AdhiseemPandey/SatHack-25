@@ -3,13 +3,13 @@ import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
 
 const Web3Container = styled.div`
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
+  background: linear-gradient(145deg, #173149, #102537);
+  border-radius: 16px;
   padding: 24px;
   margin: 0 auto 40px;
   max-width: 600px;
   backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(101, 178, 212, 0.28);
   position: relative;
   overflow: hidden;
 `;
@@ -51,7 +51,7 @@ const StatusIndicator = styled.div`
     }
   }};
   animation: ${props => props.status === 'checking' ? 'pulse 1.5s infinite' : 'none'};
-  
+
   @keyframes pulse {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.5; }
@@ -69,9 +69,9 @@ const AccountInfo = styled(motion.div)`
 `;
 
 const ConnectButton = styled(motion.button)`
-  background: ${props => 
-    props.connected 
-      ? 'linear-gradient(135deg, #10b981, #059669)' 
+  background: ${props =>
+    props.connected
+      ? 'linear-gradient(135deg, #10b981, #059669)'
       : 'linear-gradient(135deg, #8b5cf6, #7c3aed)'
   };
   color: white;
@@ -86,7 +86,7 @@ const ConnectButton = styled(motion.button)`
   font-size: 1rem;
   box-shadow: var(--shadow-medium);
   transition: all 0.3s ease;
-  
+
   &:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -163,25 +163,22 @@ function Web3Integration({ onWeb3Enabled, backendStatus, autoConnect }) {
       const accounts = await window.ethereum.request({
         method: 'eth_accounts'
       });
-      
+
       if (accounts.length > 0) {
         setAccount(accounts[0]);
         setConnected(true);
         onWeb3Enabled(true);
-        
+
         const chainId = await window.ethereum.request({
           method: 'eth_chainId'
         });
-        
+
         setNetwork({
           chainId: parseInt(chainId),
           name: getNetworkName(chainId)
         });
-        
-        // Set up event listeners
-        window.ethereum.on('accountsChanged', handleAccountsChanged);
-        window.ethereum.on('chainChanged', handleChainChanged);
-        
+
+
         console.log('Wallet auto-connected successfully');
       }
     } catch (error) {
@@ -192,33 +189,31 @@ function Web3Integration({ onWeb3Enabled, backendStatus, autoConnect }) {
   const connectWallet = async () => {
     setLoading(true);
     clearMessages();
-    
+
     try {
       if (typeof window.ethereum !== 'undefined') {
         console.log('MetaMask is installed!');
-        
+
         const accounts = await window.ethereum.request({
           method: 'eth_requestAccounts'
         });
-        
+
         if (accounts.length > 0) {
           setAccount(accounts[0]);
           setConnected(true);
           onWeb3Enabled(true);
           setSuccess('Wallet connected successfully!');
-          
+
           const chainId = await window.ethereum.request({
             method: 'eth_chainId'
           });
-          
+
           setNetwork({
             chainId: parseInt(chainId),
             name: getNetworkName(chainId)
           });
-          
-          window.ethereum.on('accountsChanged', handleAccountsChanged);
-          window.ethereum.on('chainChanged', handleChainChanged);
-          
+
+
           console.log('Connected account:', accounts[0]);
         } else {
           throw new Error('No accounts found');
@@ -269,17 +264,25 @@ function Web3Integration({ onWeb3Enabled, backendStatus, autoConnect }) {
     return networks[chainId] || `Unknown Network (${chainId})`;
   };
 
+  useEffect(() => {
+    const wallet = window.ethereum;
+    if (!connected || !wallet?.on) return;
+    wallet.on('accountsChanged', handleAccountsChanged);
+    wallet.on('chainChanged', handleChainChanged);
+    return () => {
+      wallet.removeListener?.('accountsChanged', handleAccountsChanged);
+      wallet.removeListener?.('chainChanged', handleChainChanged);
+    };
+  }, [connected, handleAccountsChanged, handleChainChanged]);
+
   const disconnectWallet = () => {
     setConnected(false);
     setAccount(null);
     onWeb3Enabled(false);
     setNetwork(null);
     setSuccess('Wallet disconnected');
-    
-    if (window.ethereum) {
-      window.ethereum.removeListener('accountsChanged', handleAccountsChanged);
-      window.ethereum.removeListener('chainChanged', handleChainChanged);
-    }
+
+
   };
 
   // Auto-clear messages after 5 seconds
@@ -296,10 +299,10 @@ function Web3Integration({ onWeb3Enabled, backendStatus, autoConnect }) {
         <StatusGroup>
           <StatusItem>
             <StatusIndicator status={backendStatus} />
-            <span>Backend: {backendStatus === 'connected' ? 'Connected' : 
+            <span>Backend: {backendStatus === 'connected' ? 'Connected' :
                   backendStatus === 'error' ? 'Disconnected' : 'Checking...'}</span>
           </StatusItem>
-          
+
           <StatusItem>
             <StatusIndicator status={connected ? 'connected' : 'error'} />
             <span>Wallet: {connected ? 'Connected' : 'Disconnected'}</span>
@@ -344,7 +347,7 @@ function Web3Integration({ onWeb3Enabled, backendStatus, autoConnect }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
           >
-            <strong>Connected Account:</strong> 
+            <strong>Connected Account:</strong>
             <br />
             {account.slice(0, 8)}...{account.slice(-6)}
           </AccountInfo>

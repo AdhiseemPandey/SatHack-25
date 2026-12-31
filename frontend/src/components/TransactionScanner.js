@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
-import axios from 'axios';
+import { getApiError, securityApi } from '../api';
 
 const ScannerContainer = styled.div`
   display: flex;
@@ -293,7 +293,7 @@ const RecommendationItem = styled(ListItem)`
   color: #059669;
 `;
 
-const ZKProofSection = styled.div`
+const ScanReferenceSection = styled.div`
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
@@ -301,7 +301,7 @@ const ZKProofSection = styled.div`
   margin-top: 16px;
 `;
 
-const ZKProofTitle = styled.h5`
+const ScanReferenceTitle = styled.h5`
   font-size: 0.9rem;
   font-weight: 600;
   color: #475569;
@@ -311,7 +311,7 @@ const ZKProofTitle = styled.h5`
   gap: 6px;
 `;
 
-const ZKProofCode = styled.code`
+const ScanReferenceCode = styled.code`
   background: #1e293b;
   color: #e2e8f0;
   padding: 12px;
@@ -407,13 +407,14 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       return;
     }
 
+    let progressInterval;
     setScanning(true);
     setError(null);
     setResult(null);
     setProgress(0);
 
     try {
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setProgress(prev => {
           if (prev >= 90) {
             clearInterval(progressInterval);
@@ -423,6 +424,9 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
         });
       }, 200);
 
+      if (await window.ethereum.request({ method: 'eth_chainId' }) !== '0x1') {
+        throw new Error('Switch to Ethereum mainnet for block lookup.');
+      }
       // Get current account
       const accounts = await window.ethereum.request({
         method: 'eth_requestAccounts'
@@ -435,9 +439,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       const userAddress = accounts[0];
 
       // Auto-scan current transaction
-      const response = await axios.post('http://localhost:5000/api/scan/auto-scan', {
-        userAddress: userAddress
-      });
+      const response = await securityApi.autoScanTransaction(userAddress);
 
       clearInterval(progressInterval);
       setProgress(100);
@@ -454,16 +456,11 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       }, 500);
 
     } catch (error) {
+      clearInterval(progressInterval);
       setScanning(false);
       setProgress(0);
       
-      if (error.response?.data?.error) {
-        setError(error.response.data.error);
-      } else if (error.message) {
-        setError(error.message);
-      } else {
-        setError('Failed to auto-scan transaction. Please try again.');
-      }
+      setError(getApiError(error, 'Failed to auto-scan transaction. Please try again.'));
       
       console.error('Auto-scan error:', error);
     }
@@ -493,6 +490,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
 
   const scanTransaction = async () => {
     if (!transactionData.trim()) return;
+    let progressInterval;
 
     setScanning(true);
     setError(null);
@@ -504,7 +502,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       const parsedData = validateTransactionData(transactionData);
 
       // Simulate progress for better UX
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setProgress(prev => {
           if (prev >= 90) {
             clearInterval(progressInterval);
@@ -515,10 +513,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       }, 200);
 
       // Make API call
-      const response = await axios.post('http://localhost:5000/api/scan/transaction', {
-        transactionData: parsedData,
-        userAddress: window.ethereum?.selectedAddress || 'anonymous'
-      });
+      const response = await securityApi.scanTransaction(parsedData);
 
       clearInterval(progressInterval);
       setProgress(100);
@@ -531,16 +526,11 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       }, 500);
 
     } catch (error) {
+      clearInterval(progressInterval);
       setScanning(false);
       setProgress(0);
       
-      if (error.response?.data?.error) {
-        setError(error.response.data.error);
-      } else if (error.message) {
-        setError(error.message);
-      } else {
-        setError('Failed to scan transaction. Please try again.');
-      }
+      setError(getApiError(error, 'Failed to scan transaction. Please try again.'));
       
       console.error('Scan error:', error);
     }
@@ -564,7 +554,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
   const getThreatDescription = (level, riskScore) => {
     switch (level) {
       case 'CRITICAL':
-        return 'Immediate action required. This transaction shows clear signs of malicious intent.';
+        return 'High-risk indicators found. Stop and verify the transaction independently.';
       case 'HIGH':
         return 'High risk detected. Proceed with extreme caution and verify all details.';
       case 'MEDIUM':
@@ -572,11 +562,11 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
       case 'LOW':
         return 'Low risk detected. Standard security review recommended.';
       default:
-        return 'Transaction appears safe. Always verify addresses before sending.';
+        return 'No major indicators found. Verify the recipient and permissions independently.';
     }
   };
 
-  const canScan = transactionData.trim() && !scanning && web3Enabled && backendStatus === 'connected';
+  const canScan = transactionData.trim() && !scanning && backendStatus === 'connected';
 
   return (
     <ScannerContainer>
@@ -586,7 +576,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
           Transaction Security Scanner
         </Title>
         <Description>
-          AI-powered analysis of blockchain transactions with Zero-Knowledge Proof verification. 
+          Review Ethereum transaction JSON before signing.
           Scan for malicious contracts, suspicious patterns, and potential threats.
         </Description>
       </ScannerHeader>
@@ -605,7 +595,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
               setTransactionData(e.target.value);
               setError(null);
             }}
-            disabled={!web3Enabled || scanning}
+            disabled={scanning}
             error={!!error}
             spellCheck={false}
           />
@@ -646,7 +636,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
             whileTap={web3Enabled && !scanning ? { scale: 0.98 } : {}}
           >
             <span>🔍</span>
-            Auto-Scan Current Transaction
+            Scan Latest Ethereum Block
           </AutoScanButton>
         </div>
 
@@ -682,11 +672,11 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
             exit={{ opacity: 0, height: 0 }}
           >
             <span>🔗</span>
-            Please connect your Web3 wallet to enable transaction scanning.
+            Manual scans work without a wallet. Connect only for the latest Ethereum block.
           </WarningMessage>
         )}
 
-        {web3Enabled && backendStatus !== 'connected' && (
+        {backendStatus !== 'connected' && (
           <WarningMessage
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
@@ -720,7 +710,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
               <ResultHeader threatLevel={getThreatLevelText(result.analysis.threatLevel)}>
                 <ThreatLevel>
                   <ThreatTitle level={getThreatLevelText(result.analysis.threatLevel)}>
-                    {getThreatIcon(result.analysis.threatLevel)}
+                    {getThreatIcon(getThreatLevelText(result.analysis.threatLevel))}
                     Threat Level: {getThreatLevelText(result.analysis.threatLevel)}
                   </ThreatTitle>
                   <RiskScore>
@@ -773,7 +763,7 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
                     </SectionTitle>
                     <List>
                       {result.analysis.recommendations.map((recommendation, index) => (
-                        <RecommendationItem key={index} icon="✅">
+                        <RecommendationItem key={index} icon="">
                           {recommendation}
                         </RecommendationItem>
                       ))}
@@ -781,18 +771,18 @@ function TransactionScanner({ web3Enabled, backendStatus, autoConnect }) {
                   </Section>
                 )}
 
-                <ZKProofSection>
-                  <ZKProofTitle>
+                <ScanReferenceSection>
+                  <ScanReferenceTitle>
                     <span>🔒</span>
-                    Zero-Knowledge Proof Generated
-                  </ZKProofTitle>
-                  <ZKProofCode>
-                    {result.zkpData?.proof || 'ZK-Proof generation complete'}
-                  </ZKProofCode>
+                    Scan reference
+                  </ScanReferenceTitle>
+                  <ScanReferenceCode>
+                    {result.scanId}
+                  </ScanReferenceCode>
                   <div style={{ marginTop: '8px', fontSize: '0.8rem', color: '#64748b' }}>
-                    This ZK-proof allows anonymous contribution to threat intelligence without revealing your data.
+                    Analysis: {result.analysis.analysisMethod}. A scan does not sign or send funds.
                   </div>
-                </ZKProofSection>
+                </ScanReferenceSection>
               </ResultContent>
             </ResultCard>
           </ResultSection>

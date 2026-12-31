@@ -1,7 +1,7 @@
 import React, { useState, useRef } from 'react';
 import styled from 'styled-components';
 import { motion, AnimatePresence } from 'framer-motion';
-import axios from 'axios';
+import { getApiError, securityApi } from '../api';
 
 const ScannerContainer = styled.div`
   display: flex;
@@ -386,6 +386,7 @@ Acme Corporation`
 
   const scanEmail = async () => {
     if (!emailContent.trim()) return;
+    let progressInterval;
 
     setScanning(true);
     setError(null);
@@ -397,7 +398,7 @@ Acme Corporation`
       validateEmailContent(emailContent);
 
       // Simulate progress for better UX
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setProgress(prev => {
           if (prev >= 90) {
             clearInterval(progressInterval);
@@ -408,10 +409,7 @@ Acme Corporation`
       }, 200);
 
       // Make API call to backend
-      const response = await axios.post('http://localhost:5000/api/scan/email', {
-        emailContent: emailContent,
-        scanType: 'comprehensive'
-      });
+      const response = await securityApi.scanEmail(emailContent);
 
       clearInterval(progressInterval);
       setProgress(100);
@@ -424,16 +422,11 @@ Acme Corporation`
       }, 500);
 
     } catch (error) {
+      clearInterval(progressInterval);
       setScanning(false);
       setProgress(0);
       
-      if (error.response?.data?.error) {
-        setError(error.response.data.error);
-      } else if (error.message) {
-        setError(error.message);
-      } else {
-        setError('Failed to scan email. Please try again.');
-      }
+      setError(getApiError(error, 'Failed to scan email. Please try again.'));
       
       console.error('Email scan error:', error);
     }
@@ -576,14 +569,14 @@ Acme Corporation`
               <ResultHeader isSpam={result.isSpam}>
                 <ResultTitle>
                   <SpamStatus isSpam={result.isSpam}>
-                    {result.isSpam ? '🚫 SPAM DETECTED' : '✅ LEGITIMATE EMAIL'}
+                    {result.isSpam ? 'Possible spam' : 'No spam flag'}
                   </SpamStatus>
                   <ConfidenceScore>
-                    Confidence: {result.confidence}%
+                    {result.analysisMethod}
                   </ConfidenceScore>
                 </ResultTitle>
                 <ResultDescription>
-                  {getSpamDescription(result.isSpam, result.confidence)}
+                  {getSpamDescription(result.isSpam, result.modelIsSpam === result.isSpam ? result.confidence : 0)}
                 </ResultDescription>
               </ResultHeader>
 
@@ -611,22 +604,22 @@ Acme Corporation`
                   </SectionTitle>
                   <AnalysisGrid>
                     <AnalysisItem>
-                      <AnalysisLabel>Spam Score</AnalysisLabel>
-                      <AnalysisValue>{result.confidence}/100</AnalysisValue>
+                      <AnalysisLabel>Spam score</AnalysisLabel>
+                      <AnalysisValue>{result.spamScore}/100</AnalysisValue>
                     </AnalysisItem>
                     <AnalysisItem>
-                      <AnalysisLabel>AI Confidence</AnalysisLabel>
-                      <AnalysisValue>{result.confidence}%</AnalysisValue>
+                      <AnalysisLabel>Model prediction</AnalysisLabel>
+                      <AnalysisValue>{result.confidence == null ? 'Rules only' : `${result.modelIsSpam ? 'Spam' : 'Not spam'} (${result.confidence}%)`}</AnalysisValue>
                     </AnalysisItem>
                     {result.features && (
                       <>
                         <AnalysisItem>
                           <AnalysisLabel>Keywords Found</AnalysisLabel>
-                          <AnalysisValue>{result.features.spam_keyword_score || 'N/A'}</AnalysisValue>
+                          <AnalysisValue>{result.features.spam_keyword_score ?? 'N/A'}</AnalysisValue>
                         </AnalysisItem>
                         <AnalysisItem>
                           <AnalysisLabel>URL Analysis</AnalysisLabel>
-                          <AnalysisValue>{result.features.suspicious_url_ratio || 'N/A'}</AnalysisValue>
+                          <AnalysisValue>{result.features.suspicious_url_ratio ?? 'N/A'}</AnalysisValue>
                         </AnalysisItem>
                       </>
                     )}
@@ -636,21 +629,21 @@ Acme Corporation`
                 <AnalysisSection>
                   <AnalysisTitle>
                     <span>🤖</span>
-                    AI Analysis Notes
+                    Analysis notes
                   </AnalysisTitle>
                   <div style={{ fontSize: '0.9rem', color: '#475569', lineHeight: '1.5' }}>
                     {result.isSpam ? (
                       <p>
-                        This email was flagged as potential spam based on AI pattern matching and content analysis. 
+                        This email was flagged as potential spam based on its content.
                         Common spam indicators include urgent language, financial incentives, and suspicious links.
                       </p>
                     ) : (
                       <p>
-                        This email appears legitimate based on AI content analysis. No strong spam indicators were detected.
+                        This email appears legitimate based on these checks. No strong spam indicators were detected.
                       </p>
                     )}
                     <p style={{ marginTop: '8px', fontStyle: 'italic' }}>
-                      Note: This analysis is powered by machine learning and should be used as a guide, not a definitive classification.
+                      Note: Use this result as a guide, not a definitive classification. Verify unexpected requests independently.
                     </p>
                   </div>
                 </AnalysisSection>

@@ -1,11 +1,12 @@
 import React from 'react';
+import { API_BASE_URL } from '../api';
 import { useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
 import { motion } from 'framer-motion';
 
 const HomeContainer = styled.div`
   min-height: 100vh;
-  padding: 40px 20px;
+  padding: 26px 24px 44px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -13,50 +14,54 @@ const HomeContainer = styled.div`
 `;
 
 const Header = styled(motion.header)`
-  text-align: center;
-  padding: 40px 20px 60px;
+  text-align: left;
+  padding: 80px 0 52px;
   color: white;
-  max-width: 800px;
+  max-width: 1180px;
+  width: 100%;
 `;
 
 const Title = styled.h1`
-  font-size: clamp(2.5rem, 5vw, 4rem);
-  font-weight: 700;
-  margin-bottom: 16px;
-  text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.3);
+  font-size: clamp(2.8rem, 6vw, 5.4rem);
+  font-weight: 750;
+  letter-spacing: -.065em;
+  line-height: .98;
+  margin: 18px 0;
+  max-width: 790px;
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 16px;
 `;
 
 const Subtitle = styled.p`
   font-size: clamp(1rem, 2.5vw, 1.3rem);
-  opacity: 0.9;
+  color: #a9bfce;
   font-weight: 400;
-  max-width: 600px;
-  margin: 0 auto;
+  max-width: 660px;
+  margin: 0;
   line-height: 1.6;
 `;
 
 const ScannerGrid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 30px;
-  max-width: 1000px;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 20px;
+  max-width: 1180px;
   width: 100%;
-  padding: 0 20px;
+  padding: 0;
 `;
 
-const ScannerCard = styled(motion.div)`
-  background: rgba(255, 255, 255, 0.95);
-  border-radius: 24px;
-  padding: 40px 30px;
-  box-shadow: var(--shadow-large);
-  backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  text-align: center;
+const ScannerCard = styled(motion.button)`
+  background: linear-gradient(145deg, rgba(21, 39, 57, .94), rgba(12, 27, 42, .92));
+  border-radius: 18px;
+  padding: 30px;
+  box-shadow: 0 22px 45px rgba(0, 0, 0, .18);
+  border: 1px solid rgba(157, 203, 232, .15);
+  text-align: left;
   cursor: pointer;
+  font: inherit;
+  color: inherit;
   transition: all 0.3s ease;
   min-height: 280px;
   display: flex;
@@ -65,28 +70,34 @@ const ScannerCard = styled(motion.div)`
   justify-content: center;
 
   &:hover {
-    transform: translateY(-10px);
-    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    border-color: rgba(100, 239, 216, .55);
+    box-shadow: 0 25px 52px rgba(0, 0, 0, .31);
   }
 `;
 
 const ScannerIcon = styled.div`
-  font-size: 3rem;
-  margin-bottom: 20px;
+  font-size: 2rem;
+  margin-bottom: 22px;
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: rgba(93, 121, 255, .16);
 `;
 
 const ScannerTitle = styled.h2`
   font-size: 1.5rem;
   font-weight: 700;
-  color: #1f2937;
-  margin-bottom: 12px;
+  color: #f5fbff;
+  margin-bottom: 10px;
 `;
 
 const ScannerDescription = styled.p`
-  color: #6b7280;
+  color: #9db1c0;
   font-size: 1rem;
   line-height: 1.5;
-  margin-bottom: 20px;
+  margin-bottom: 22px;
 `;
 
 const ScannerFeatures = styled.ul`
@@ -99,7 +110,7 @@ const ScannerFeatures = styled.ul`
 
 const FeatureItem = styled.li`
   padding: 8px 0;
-  color: #4b5563;
+  color: #bed0db;
   font-size: 0.9rem;
   display: flex;
   align-items: center;
@@ -113,13 +124,14 @@ const FeatureItem = styled.li`
 `;
 
 const StatusBadge = styled.div`
-  background: ${props => props.status === 'connected' ? 'var(--success-color)' : '#ef4444'};
-  color: white;
-  padding: 6px 12px;
-  border-radius: 20px;
+  background: ${props => props.status === 'connected' ? 'rgba(35, 213, 181, .12)' : 'rgba(239, 68, 68, .16)'};
+  border: 1px solid ${props => props.status === 'connected' ? 'rgba(35, 213, 181, .35)' : 'rgba(239, 68, 68, .35)'};
+  color: ${props => props.status === 'connected' ? '#8cf7e7' : '#fca5a5'};
+  padding: 8px 13px;
+  border-radius: 8px;
   font-size: 0.8rem;
   font-weight: 600;
-  margin-top: 20px;
+  margin-top: 28px;
 `;
 
 function HomePage({ backendStatus }) {
@@ -134,8 +146,8 @@ function HomePage({ backendStatus }) {
       features: [
         'Real-time spam detection',
         'Phishing attempt identification',
-        'Attachment analysis',
-        'Sender reputation check'
+        'Suspicious link detection',
+        'Urgency and credential checks'
       ],
       path: '/email-scanner'
     },
@@ -143,12 +155,12 @@ function HomePage({ backendStatus }) {
       id: 'transaction',
       icon: '🔗',
       title: 'Transaction Security Scanner',
-      description: 'Blockchain transaction analysis with automatic wallet connection and threat detection.',
+      description: 'Blockchain transaction analysis with optional wallet lookup and threat detection.',
       features: [
-        'Automatic wallet connection',
-        'Smart contract analysis',
-        'Real-time threat detection',
-        'Zero-knowledge proofs'
+        'Optional wallet lookup',
+        'Token operation checks',
+        'Local watchlist checks',
+        'Manual JSON scans'
       ],
       path: '/transaction-scanner'
     },
@@ -156,12 +168,12 @@ function HomePage({ backendStatus }) {
       id: 'daily-usage',
       icon: '📊',
       title: 'Daily Usage Scanner',
-      description: 'Comprehensive daily activity monitoring and security threat analysis.',
+      description: 'Daily activity log review and security threat analysis.',
       features: [
         'Activity pattern analysis',
         'Behavioral threat detection',
         'Privacy risk assessment',
-        'Real-time monitoring'
+        'Pasted log analysis'
       ],
       path: '/daily-usage-scanner'
     }
@@ -180,8 +192,12 @@ function HomePage({ backendStatus }) {
       >
         <Title>🛡️ Sovereign Identity Guardian</Title>
         <Subtitle>
-          Advanced AI Security Platform • Zero-Knowledge Proofs • Real-time Threat Detection
+          Scan a redacted sample • Inputs are sent to the analysis server • Never paste secrets
         </Subtitle>
+        <a style={{display: 'inline-block', marginTop: 18, color: '#76edd9'}}
+           href={`${API_BASE_URL}/project-guide.pdf`} download>
+          Download project Q&amp;A (PDF, 8 pages)
+        </a>
       </Header>
 
       <ScannerGrid>

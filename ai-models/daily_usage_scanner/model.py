@@ -26,10 +26,7 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # Import data_storage
-from data_storage import DataStorage
-
-# Initialize data_storage
-data_storage = DataStorage()
+from data_storage import data_storage
 
 warnings.filterwarnings('ignore')
 
@@ -510,14 +507,12 @@ class AdvancedDailyUsageModel:
             
             return result
         
-        # If model is trained, use it (but we'll focus on content analysis for now)
-        feature_values = np.array([list(features.values())], dtype=float)
-        feature_values_scaled = self.scaler.transform(feature_values)
-        
+        values = [[features.get(name, 0) for name in self.feature_names]]
+        feature_values_scaled = self.scaler.transform(values)
         prediction = self.model.predict(feature_values_scaled)[0]
         probability = self.model.predict_proba(feature_values_scaled)[0]
         
-        risk_score = int(probability[1] * 100) if prediction == 1 else int(probability[0] * 100)
+        risk_score = int(probability[1] * 100)
         
         return {
             'is_suspicious': bool(prediction),
@@ -621,35 +616,40 @@ class AdvancedDailyUsageModel:
         """Train the model"""
         print("🚀 Training Content-Aware Daily Usage Model...")
         
-        # Use sample data for demonstration
-        sample_data = self._get_sample_data()
-        X, y = self.prepare_training_data(sample_data['activities'], sample_data['labels'])
-        
-        # Train simple model
-        X_train, X_test, y_train, y_test = train_test_split(
-            X, y, test_size=test_size, random_state=42, stratify=y
+        activities, labels = data_storage.get_daily_usage_data() if use_accumulated_data else ([], [])
+        if min(labels.count(0), labels.count(1)) < 2:
+            sample = self._get_sample_data()
+            activities, labels = sample['activities'], sample['labels']
+        X, y = self.prepare_training_data(activities, labels)
+        train, test, y_train, y_test = train_test_split(
+            X, y, test_size=2 if len(y) < 10 else test_size, random_state=42, stratify=y
         )
-        
         self.model = GradientBoostingClassifier(n_estimators=50, random_state=42)
-        self.model.fit(X_train, y_train)
-        
-        accuracy = self.model.score(X_test, y_test)
-        print(f"✅ Model trained with accuracy: {accuracy:.3f}")
-        
-        return {'accuracy': accuracy}
+        self.model.fit(self.scaler.fit_transform(train), y_train)
+        self.model_metadata = {
+            'test_accuracy': self.model.score(self.scaler.transform(test), y_test),
+            'total_samples': len(y), 'test_samples': len(test), 'trained_at': datetime.now().isoformat()
+        }
+        return self.model_metadata
 
     def prepare_training_data(self, activities_list, labels):
-        """Prepare training data"""
-        features_list = []
-        
-        for activity_data in activities_list:
-            features = self.extract_advanced_features(activity_data)
-            # Use only numeric features
-            numeric_features = {k: v for k, v in features.items() if isinstance(v, (int, float))}
-            feature_values = list(numeric_features.values())
-            features_list.append(feature_values)
-        
-        return np.array(features_list), np.array(labels)
+        rows = [self.extract_advanced_features(item) for item in activities_list]
+        self.feature_names = sorted({key for row in rows for key, value in row.items()
+                                     if isinstance(value, (int, float, np.number))})
+        return np.array([[row.get(key, 0) for key in self.feature_names] for row in rows]), np.array(labels)
+
+    def save_model(self, filepath):
+        joblib.dump({'model': self.model, 'scaler': self.scaler, 'feature_names': self.feature_names,
+                     'model_metadata': self.model_metadata}, filepath)
+        return True
+
+    def load_model(self, filepath):
+        saved = joblib.load(filepath)
+        self.model = saved['model']
+        self.scaler = saved['scaler']
+        self.feature_names = saved['feature_names']
+        self.model_metadata = saved['model_metadata']
+        return True
 
     def _get_sample_data(self):
         """Sample training data with varied content"""

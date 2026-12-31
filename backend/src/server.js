@@ -3,12 +3,13 @@ const cors = require('cors');
 const helmet = require('helmet');
 const dotenv = require('dotenv');
 const rateLimit = require('express-rate-limit');
-const { spawn } = require('child_process');
+
 const path = require('path');
 const fs = require('fs');
 
 // Load environment variables
-dotenv.config();
+dotenv.config({ path: path.join(__dirname, '../.env') });
+const { modelHealth } = require('./routes/aiModels');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -25,9 +26,16 @@ app.use(helmet({
   }
 }));
 
-// CORS Configuration
+// CORS Configuration. FRONTEND_URL supports a comma-separated allowlist.
+const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000,http://localhost:3001')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin) || origin === `http://localhost:${PORT}` || origin === `http://127.0.0.1:${PORT}`) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS'));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization']
@@ -41,7 +49,7 @@ const limiter = rateLimit({
     error: 'Too many requests from this IP, please try again later.'
   }
 });
-app.use(limiter);
+app.use('/api', limiter);
 
 // Body Parsing Middleware
 app.use(express.json({ limit: '10mb' }));
@@ -65,230 +73,12 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-// AI Models Health Check (with error handling)
-app.get('/api/ai-health', (req, res) => {
-  const checkModelsPath = path.join(__dirname, '../../ai-models/check_models.py');
-  
-  // Check if the Python file exists
-  if (!fs.existsSync(checkModelsPath)) {
-    return res.json({
-      status: 'ai_models_not_found',
-      message: 'AI models check script not found, using fallback analysis',
-      timestamp: new Date().toISOString()
-    });
-  }
-
-  const pythonProcess = spawn('python', [checkModelsPath]);
-
-  let result = '';
-  let error = '';
-
-  pythonProcess.stdout.on('data', (data) => {
-    result += data.toString();
-  });
-
-  pythonProcess.stderr.on('data', (data) => {
-    error += data.toString();
-  });
-
-  pythonProcess.on('close', (code) => {
-    if (code === 0) {
-      try {
-        const healthData = JSON.parse(result);
-        res.json({
-          status: 'healthy',
-          models: healthData,
-          timestamp: new Date().toISOString()
-        });
-      } catch (e) {
-        res.json({
-          status: 'error_parsing',
-          error: 'Failed to parse AI models health data',
-          details: result.substring(0, 200), // Limit response size
-          timestamp: new Date().toISOString()
-        });
-      }
-    } else {
-      res.json({
-        status: 'check_failed',
-        error: 'AI models health check failed',
-        details: error.substring(0, 200), // Limit response size
-        timestamp: new Date().toISOString()
-      });
-    }
-  });
-});
-
-// Safe route loader function
-function loadRoute(routePath, defaultRoute = null) {
-  try {
-    const fullPath = path.join(__dirname, routePath);
-    
-    // Check if the route file exists
-    if (!fs.existsSync(fullPath) && !fs.existsSync(fullPath + '.js')) {
-      console.warn(`⚠️ Route file not found: ${routePath}`);
-      
-      // Return a default router if provided
-      if (defaultRoute) {
-        return defaultRoute;
-      }
-      
-      // Or return a basic router that shows route not implemented
-      const router = express.Router();
-      router.all('*', (req, res) => {
-        res.status(501).json({
-          error: 'Route not implemented',
-          path: req.path,
-          method: req.method,
-          message: 'This API route exists but is not yet implemented'
-        });
-      });
-      return router;
-    }
-    
-    // Try to require the route
-    return require(fullPath);
-  } catch (error) {
-    console.error(`❌ Failed to load route ${routePath}:`, error.message);
-    
-    // Return a fallback router
-    const router = express.Router();
-    router.all('*', (req, res) => {
-      res.status(500).json({
-        error: 'Route loading failed',
-        path: req.path,
-        method: req.method,
-        message: 'This route could not be loaded due to an internal error'
-      });
-    });
-    return router;
-  }
-}
-
-// API Routes with safe loading
-console.log('🔄 Loading API routes...');
-
-// Basic auth routes (always available)
-const authRouter = express.Router();
-authRouter.post('/login', (req, res) => {
-  const { email, password } = req.body;
-  
-  if (email && password) {
-    res.json({
-      success: true,
-      message: 'Authentication system placeholder - Login successful',
-      token: 'demo_jwt_token_' + Date.now(),
-      user: {
-        id: '1',
-        email: email,
-        username: email.split('@')[0],
-        preferences: {
-          autoConnectWallet: true,
-          notifications: true
-        }
-      }
-    });
-  } else {
-    res.status(400).json({
-      success: false,
-      error: 'Email and password are required'
-    });
-  }
-});
-
-authRouter.post('/register', (req, res) => {
-  const { email, password, username } = req.body;
-
-  if (!email || !password || !username) {
-    return res.status(400).json({
-      success: false,
-      error: 'Email, password, and username are required'
-    });
-  }
-
-  res.json({
-    success: true,
-    message: 'Authentication system placeholder - Registration successful',
-    token: 'demo_jwt_token_' + Date.now(),
-    user: {
-      id: Date.now().toString(),
-      email: email,
-      username: username,
-      createdAt: new Date().toISOString(),
-      preferences: {
-        autoConnectWallet: true,
-        notifications: true
-      }
-    }
-  });
-});
-
-authRouter.post('/verify', (req, res) => {
-  const token = req.headers.authorization?.replace('Bearer ', '');
-  
-  if (token && token.startsWith('demo_jwt_token_')) {
-    res.json({
-      success: true,
-      user: {
-        id: '1',
-        email: 'demo@example.com',
-        username: 'demo_user',
-        preferences: {
-          autoConnectWallet: true,
-          notifications: true
-        }
-      }
-    });
-  } else {
-    res.status(401).json({
-      success: false,
-      error: 'Invalid or expired token'
-    });
-  }
-});
-
-app.use('/api/auth', authRouter);
-
-// Load other routes safely
-app.use('/api/scan', loadRoute('./routes/scan'));
-app.use('/api/threat-intel', loadRoute('./routes/threatIntel'));
-app.use('/api/daily-usage', loadRoute('./routes/dailyUsage'));
-app.use('/api/ai-models', loadRoute('./routes/aiModels'));
-
-// Demo data endpoints for missing routes
-app.get('/api/daily-usage/status', (req, res) => {
-  res.json({
-    status: 'operational',
-    scanner: 'DailyUsageScanner',
-    version: '1.0.0',
-    lastUpdated: new Date().toISOString(),
-    features: ['ai-integration', 'batch-scan', 'behavior-patterns', 'privacy-analysis']
-  });
-});
-
-app.get('/api/ai-models/status', (req, res) => {
-  res.json({
-    success: true,
-    status: {
-      transaction_scanner: {
-        status: 'loaded',
-        accuracy: 0.92,
-        last_trained: new Date().toISOString()
-      },
-      email_scanner: {
-        status: 'loaded', 
-        accuracy: 0.88,
-        last_trained: new Date().toISOString()
-      },
-      daily_usage_scanner: {
-        status: 'loaded',
-        accuracy: 0.85,
-        last_trained: new Date().toISOString()
-      }
-    },
-    timestamp: new Date().toISOString()
-  });
-});
+app.get('/api/ai-health', modelHealth);
+app.use('/api/auth', require('./routes/auth'));
+app.use('/api/scan', require('./routes/scan'));
+app.use('/api/threat-intel', require('./routes/threatIntel'));
+app.use('/api/daily-usage', require('./routes/dailyUsage'));
+app.use('/api/ai-models', require('./routes/aiModels'));
 
 // API 404 Handler
 app.use('/api/*', (req, res) => {
@@ -302,6 +92,8 @@ app.use('/api/*', (req, res) => {
       '/api/auth/login',
       '/api/auth/register',
       '/api/auth/verify',
+      '/api/scan/email',
+      '/api/daily-usage/scan',
       '/api/scan/transaction',
       '/api/scan/status',
       '/api/threat-intel/malicious-addresses',
@@ -311,19 +103,16 @@ app.use('/api/*', (req, res) => {
   });
 });
 
-// Serve frontend build in production
-if (process.env.NODE_ENV === 'production') {
-  const frontendBuildPath = path.join(__dirname, '../../frontend/build');
-  
-  if (fs.existsSync(frontendBuildPath)) {
-    app.use(express.static(frontendBuildPath));
-    
-    app.get('*', (req, res) => {
-      res.sendFile(path.join(frontendBuildPath, 'index.html'));
-    });
-  } else {
-    console.warn('⚠️ Frontend build directory not found:', frontendBuildPath);
-  }
+app.get('/project-guide.pdf', (req, res) => {
+  res.download(path.join(__dirname, '../../Sovereign-Identity-Guardian-QA.pdf'));
+});
+
+// A local .env can specify development even when serving a production build.
+const frontendBuildPath = path.join(__dirname, '../../frontend/build');
+const indexPage = path.join(frontendBuildPath, 'index.html');
+if (fs.existsSync(indexPage)) {
+  app.use(express.static(frontendBuildPath));
+  app.get('*', (req, res) => res.sendFile(indexPage));
 }
 
 // Global 404 Handler (for non-API routes)
@@ -348,7 +137,7 @@ app.use('*', (req, res) => {
 
 // Global Error Handler
 app.use((error, req, res, next) => {
-  console.error('🔥 Global Error Handler:', error);
+  console.error('Request failed:', error.type || error.name);
   
   // Handle JSON parsing errors
   if (error.type === 'entity.parse.failed') {
@@ -365,18 +154,12 @@ app.use((error, req, res, next) => {
     });
   }
   
-  res.status(500).json({
-    error: process.env.NODE_ENV === 'production' 
-      ? 'Internal server error' 
-      : error.message,
-    ...(process.env.NODE_ENV !== 'production' && {
-      stack: error.stack
-    })
-  });
+  if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large' });
+  res.status(500).json({ error: 'Internal server error' });
 });
 
 // Start Server
-app.listen(PORT, () => {
+if (require.main === module) app.listen(PORT, process.env.HOST || '127.0.0.1', () => {
   console.log(`
 🛡️  Sovereign Identity Guardian Backend
 📍 Port: ${PORT}

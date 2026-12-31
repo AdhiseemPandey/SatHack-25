@@ -16,3 +16,8 @@ Thumbs.db
 # Build output
 dist/
 build/
+.venv/
+__pycache__/
+*.pyc
+ai-models/*_scanner/*.joblib
+deploy-*/

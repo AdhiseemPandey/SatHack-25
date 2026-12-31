@@ -1,18 +1,11 @@
 const express = require('express');
 const { Web3 } = require('web3');
-const { spawn } = require('child_process');
-const path = require('path');
+
+const { runModel } = require('../utils/aiRunner');
 const router = express.Router();
 
-// Initialize Web3 with multiple providers for redundancy
-const web3Providers = [
-  'https://eth-mainnet.g.alchemy.com/v2/demo',
-  'https://mainnet.infura.io/v3/84842078b09946638c03157f83405213',
-  'https://rpc.ankr.com/eth'
-];
-
-let currentProviderIndex = 0;
-const web3 = new Web3(web3Providers[currentProviderIndex]);
+const rpcUrl = process.env.ETH_RPC_URL || 'https://ethereum-rpc.publicnode.com';
+const web3 = new Web3();
 
 // Enhanced malicious patterns database
 const MALICIOUS_PATTERNS = {
@@ -49,36 +42,7 @@ class AdvancedTransactionScanner {
   }
 
   async scanTransactionWithAI(transactionData) {
-    return new Promise((resolve, reject) => {
-      const pythonProcess = spawn('python', [
-        path.join(__dirname, '../../../ai-models/transaction_scanner/predict.py'),
-        JSON.stringify(transactionData)
-      ]);
-
-      let result = '';
-      let error = '';
-
-      pythonProcess.stdout.on('data', (data) => {
-        result += data.toString();
-      });
-
-      pythonProcess.stderr.on('data', (data) => {
-        error += data.toString();
-      });
-
-      pythonProcess.on('close', (code) => {
-        if (code === 0) {
-          try {
-            const analysis = JSON.parse(result);
-            resolve(analysis);
-          } catch (e) {
-            reject(new Error('Failed to parse AI model response'));
-          }
-        } else {
-          reject(new Error(`AI model failed: ${error}`));
-        }
-      });
-    });
+    return runModel('transaction', { transactionData });
   }
 
   async scanTransaction(transactionData) {
@@ -94,62 +58,32 @@ class AdvancedTransactionScanner {
       timestamp: new Date().toISOString()
     };
 
+    this.ruleBasedAnalysis(transactionData, analysis);
+    analysis.analysisMethod = 'rules';
     try {
-      // Try AI model first
-      try {
-        analysis.aiAnalysis = await this.scanTransactionWithAI(transactionData);
-        analysis.riskScore = analysis.aiAnalysis.risk_score || 0;
-        analysis.threatLevel = this.determineThreatLevel(analysis.riskScore);
-        
-        if (analysis.aiAnalysis.warnings) {
-          analysis.warnings.push(...analysis.aiAnalysis.warnings);
-        }
-        
-        if (analysis.aiAnalysis.risks) {
-          analysis.risks.push(...analysis.aiAnalysis.risks);
-        }
-      } catch (aiError) {
-        console.warn('AI model scan failed, using rule-based analysis:', aiError.message);
-        // Fallback to rule-based analysis
-        await this.ruleBasedAnalysis(transactionData, analysis);
-      }
-
-      // Generate recommendations
-      analysis.recommendations = this.generateRecommendations(analysis);
-
-    } catch (error) {
-      console.error('Scan error:', error);
-      analysis.warnings.push('Scan incomplete due to technical issues');
+      const result = await this.scanTransactionWithAI(transactionData);
+      analysis.aiAnalysis = result;
+      analysis.analysisMethod = 'model + rules';
+      analysis.riskScore = Math.max(analysis.riskScore, result.risk_score);
+      analysis.warnings.push(...(result.warnings || []));
+    } catch {
+      analysis.warnings.push('Model unavailable. Showing rule-based checks only.');
     }
-
+    analysis.riskScore = Math.min(100, analysis.riskScore);
+    analysis.threatLevel = this.determineThreatLevel(analysis.riskScore);
+    analysis.recommendations = this.generateRecommendations(analysis);
     return analysis;
   }
 
-  async ruleBasedAnalysis(transactionData, analysis) {
+  ruleBasedAnalysis(transactionData, analysis) {
     const toAddress = transactionData.to?.toLowerCase();
-    const fromAddress = transactionData.from?.toLowerCase();
+
 
     // Check blacklisted addresses
     if (toAddress && MALICIOUS_PATTERNS.blacklistedAddresses.has(toAddress)) {
       analysis.risks.push('BLACKLISTED_RECIPIENT');
-      analysis.warnings.push('Recipient address is on global blacklist');
+      analysis.warnings.push('Recipient address is on the local watchlist');
       analysis.riskScore += 40;
-    }
-
-    // Check if contract address
-    if (toAddress) {
-      try {
-        const code = await web3.eth.getCode(toAddress);
-        if (code !== '0x') {
-          analysis.contractAnalysis = {
-            isContract: true,
-            codeSize: code.length
-          };
-          analysis.riskScore += 10;
-        }
-      } catch (error) {
-        console.error('Error checking contract code:', error);
-      }
     }
 
     // Value analysis
@@ -182,7 +116,7 @@ class AdvancedTransactionScanner {
 
       if (MALICIOUS_PATTERNS.suspiciousMethods.has(methodId)) {
         analysis.risks.push('SUSPICIOUS_METHOD');
-        analysis.warnings.push(`Suspicious contract method called: ${methodId}`);
+        analysis.warnings.push(`Review token operation: ${methodId}`);
         analysis.riskScore += 20;
       }
 
@@ -249,7 +183,7 @@ class AdvancedTransactionScanner {
       recommendations.push('📝 Review transaction details carefully');
       recommendations.push('📝 Ensure you trust the recipient');
     } else {
-      recommendations.push('✅ Transaction appears safe');
+      recommendations.push('✅ No major indicators found');
       recommendations.push('✅ Always verify addresses before sending');
     }
 
@@ -259,188 +193,128 @@ class AdvancedTransactionScanner {
 
 const scanner = new AdvancedTransactionScanner();
 
-// Get current transaction from connected wallet
-router.post('/get-current-transaction', async (req, res) => {
-  try {
-    const { userAddress } = req.body;
+function analyzeEmailContent(emailContent) {
+  const text = emailContent.toLowerCase();
+  const indicators = [
+    { pattern: /urgent|immediately|final warning|act now/i, label: 'Urgency or pressure language' },
+    { pattern: /verify.{0,40}(account|password|login)|account.{0,40}(suspend|verify)/i, label: 'Account verification request' },
+    { pattern: /you('ve| have) won|congratulations|prize|million|free money/i, label: 'Unexpected financial incentive' },
+    { pattern: /https?:\/\//i, label: 'External link detected' },
+    { pattern: /password|credentials|social security|credit card/i, label: 'Request for sensitive information' },
+  ];
 
-    if (!userAddress) {
-      return res.status(400).json({
-        success: false,
-        error: 'User address is required'
-      });
-    }
+  const riskFactors = indicators
+    .filter(({ pattern }) => pattern.test(text))
+    .map(({ label }) => label);
+  const urls = emailContent.match(/https?:\/\/[^\s]+/gi) || [];
+  const suspiciousUrls = urls.filter((url) => /\.(xyz|top|club|loan|win)(?:\/|$)|\b(bit\.ly|tinyurl\.com)\b|https?:\/\/\d{1,3}(?:\.\d{1,3}){3}/i.test(url));
+  if (suspiciousUrls.length) riskFactors.push('Suspicious link destination');
 
-    if (!web3.eth) {
-      return res.status(500).json({
-        success: false,
-        error: 'Web3 not properly initialized'
-      });
-    }
-
-    // Get the latest transaction for the address
-    const latestBlock = await web3.eth.getBlockNumber();
-    const block = await web3.eth.getBlock(latestBlock, true);
-    
-    let currentTransaction = null;
-    
-    if (block && block.transactions) {
-      for (const tx of block.transactions) {
-        if (tx.from && tx.from.toLowerCase() === userAddress.toLowerCase()) {
-          currentTransaction = tx;
-          break;
-        }
-      }
-    }
-
-    if (!currentTransaction) {
-      // Return a sample transaction for demo purposes
-      currentTransaction = {
-        to: '0x8576acc5c05d6ce88f4e49f65b8677898efc8d8a',
-        value: '0xde0b6b3a7640000',
-        data: '0xa9059cbb0000000000000000000000000000000000000000000000000000000000000000',
-        gasPrice: '0x4a817c800',
-        gas: '0x186a0',
-        from: userAddress,
-        note: 'This is a sample transaction for demonstration. In production, this would be a real pending transaction.'
-      };
-    }
-
-    res.json({
-      success: true,
-      transaction: currentTransaction,
-      timestamp: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error('Error getting current transaction:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to get current transaction',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
-
-// Scan transaction endpoint
-router.post('/transaction', async (req, res) => {
-  try {
-    const { transactionData, userAddress } = req.body;
-
-    if (!transactionData || typeof transactionData !== 'object') {
-      return res.status(400).json({
-        success: false,
-        error: 'Valid transaction data object is required'
-      });
-    }
-
-    console.log(`Scanning transaction for user: ${userAddress || 'anonymous'}`);
-
-    const analysis = await scanner.scanTransaction(transactionData);
-
-    // Generate ZKP-ready data
-    const zkpData = generateZKPData(analysis, userAddress);
-
-    res.json({
-      success: true,
-      analysis: analysis,
-      zkpData: zkpData,
-      scanId: generateScanId(),
-      timestamp: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error('Transaction scan error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Failed to scan transaction',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
-
-// Auto-scan endpoint for wallet integration
-router.post('/auto-scan', async (req, res) => {
-  try {
-    const { userAddress } = req.body;
-
-    if (!userAddress) {
-      return res.status(400).json({
-        success: false,
-        error: 'User address is required'
-      });
-    }
-
-    // Get current transaction automatically
-    const currentTxResponse = await fetch(`http://localhost:${process.env.PORT || 5000}/api/scan/get-current-transaction`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ userAddress })
-    });
-
-    const txData = await currentTxResponse.json();
-
-    if (!txData.success) {
-      return res.status(500).json({
-        success: false,
-        error: 'Failed to get current transaction'
-      });
-    }
-
-    // Scan the transaction
-    const scanResponse = await fetch(`http://localhost:${process.env.PORT || 5000}/api/scan/transaction`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        transactionData: txData.transaction,
-        userAddress
-      })
-    });
-
-    const scanResult = await scanResponse.json();
-
-    res.json({
-      success: true,
-      autoScanned: true,
-      transaction: txData.transaction,
-      analysis: scanResult.analysis,
-      zkpData: scanResult.zkpData,
-      scanId: scanResult.scanId,
-      timestamp: new Date().toISOString()
-    });
-
-  } catch (error) {
-    console.error('Auto-scan error:', error);
-    res.status(500).json({
-      success: false,
-      error: 'Auto-scan failed',
-      details: process.env.NODE_ENV === 'development' ? error.message : undefined
-    });
-  }
-});
-
-// Generate ZKP data
-function generateZKPData(analysis, userAddress) {
+  const spamScore = Math.min(99, 12 + (riskFactors.length * 18) + Math.min(12, (emailContent.match(/!/g) || []).length));
   return {
-    proofId: `zkp_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    publicSignals: {
-      threatDetected: analysis.threatLevel > 2,
-      riskScore: analysis.riskScore,
-      timestamp: Date.now(),
-      userHash: userAddress ? 
-        Buffer.from(userAddress).toString('base64').slice(0, 16) : 'anonymous'
+    success: true,
+    isSpam: riskFactors.length >= 2 || suspiciousUrls.length > 0,
+    spamScore,
+    confidence: null,
+    riskFactors,
+    features: {
+      spam_keyword_score: riskFactors.length,
+      suspicious_url_ratio: urls.length ? (suspiciousUrls.length / urls.length).toFixed(2) : '0.00',
+      url_count: urls.length,
     },
-    verificationKey: 'mock_verification_key_sovereign_guardian_v1',
-    proof: `mock_zk_proof_${Buffer.from(JSON.stringify({
-      threatLevel: analysis.threatLevel,
-      risks: analysis.risks
-    })).toString('base64')}`
+    analysisMethod: 'local-pattern-analysis',
+    timestamp: new Date().toISOString(),
   };
 }
+
+// Email scan endpoint. A local pattern analysis keeps this API available when
+// the optional Python model is not installed or has not been trained yet.
+router.post('/email', async (req, res) => {
+  const { emailContent } = req.body;
+  if (typeof emailContent !== 'string' || !emailContent.trim()) {
+    return res.status(400).json({ success: false, error: 'Email content is required' });
+  }
+  if (emailContent.length > 10000) {
+    return res.status(400).json({ success: false, error: 'Email content must be 10,000 characters or fewer' });
+  }
+  const fallback = analyzeEmailContent(emailContent);
+  try {
+    const aiResult = await runModel('email', { emailContent });
+    return res.json({
+      ...fallback,
+      isSpam: aiResult.is_spam || fallback.isSpam,
+      spamScore: aiResult.spam_score,
+      modelIsSpam: aiResult.is_spam,
+      confidence: Math.round((aiResult.confidence || 0) * 100),
+      riskFactors: [...new Set([...fallback.riskFactors, ...(aiResult.risk_factors || [])])],
+      features: aiResult.features || fallback.features,
+      analysisMethod: 'model + rules',
+    });
+  } catch (error) {
+    console.warn('Email AI unavailable; using local analysis:', error.message);
+    return res.json(fallback);
+  }
+});
+
+function normalizeTransaction(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const tx = { data: input.data ?? input.input ?? '0x' };
+  if (typeof tx.data !== 'string' || !/^0x([a-f0-9]{2})*$/i.test(tx.data) || tx.data.length > 100002) return null;
+  if (!input.to && tx.data === '0x') return null;
+  for (const key of ['from', 'to']) {
+    if (input[key] == null) continue;
+    if (typeof input[key] !== 'string' || !/^0x[a-f0-9]{40}$/i.test(input[key])) return null;
+    tx[key] = input[key];
+  }
+  for (const key of ['value', 'gasPrice', 'gas']) {
+    const value = input[key];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' && !Number.isSafeInteger(value)) return null;
+    if (!/^(0x[0-9a-f]{1,64}|[0-9]{1,78})$/i.test(value) || BigInt(value) >= 2n ** 256n) return null;
+    tx[key] = '0x' + BigInt(value).toString(16);
+  }
+  return tx;
+}
+
+async function scan(tx) {
+  return { success: true, analysis: await scanner.scanTransaction(tx),
+    scanId: generateScanId(), timestamp: new Date().toISOString() };
+}
+
+router.post('/transaction', async (req, res, next) => {
+  const tx = normalizeTransaction(req.body.transactionData);
+  if (!tx) return res.status(400).json({ error: 'Provide a valid recipient or contract data and unsigned quantities in wei or hex.' });
+  try {
+    res.json(await scan(tx));
+  } catch (error) {
+    next(error);
+  }
+});
+
+// A confirmed block is public; it does not expose pending wallet requests.
+router.post(['/get-current-transaction', '/auto-scan'], async (req, res) => {
+  const { userAddress } = req.body;
+  if (typeof userAddress !== 'string' || !/^0x[a-f0-9]{40}$/i.test(userAddress)) {
+    return res.status(400).json({ error: 'Valid Ethereum address required' });
+  }
+  try {
+    const response = await fetch(rpcUrl, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_getBlockByNumber', params: ['latest', true] }),
+      signal: AbortSignal.timeout(8000)
+    });
+    const { result } = await response.json();
+    if (!response.ok || !Array.isArray(result?.transactions)) throw new Error('Block unavailable');
+    const match = result.transactions.find(tx => tx.from?.toLowerCase() === userAddress.toLowerCase());
+    if (!match) return res.status(404).json({ error: 'No outgoing transaction in the latest Ethereum block. Paste JSON for a manual scan.' });
+    const transaction = normalizeTransaction(match);
+    if (!transaction) throw new Error('Invalid block data');
+    const details = req.path === '/auto-scan' ? { ...await scan(transaction), autoScanned: true } : {};
+    res.json({ success: true, transaction, hash: match.hash, ...details });
+  } catch {
+    res.status(502).json({ error: 'Ethereum lookup unavailable. Paste JSON for a manual scan.' });
+  }
+});
 
 function generateScanId() {
   return `scan_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -458,8 +332,8 @@ router.get('/status', (req, res) => {
       suspiciousMethods: MALICIOUS_PATTERNS.suspiciousMethods.size,
       knownExploits: MALICIOUS_PATTERNS.knownExploits.size
     },
-    web3Provider: web3Providers[currentProviderIndex],
-    features: ['ai-integration', 'auto-scan', 'zk-proofs']
+    network: 'Ethereum mainnet',
+    features: ['ai-integration', 'auto-scan']
   });
 });
 

@@ -1,181 +1,38 @@
-# 🛡️ Sovereign Identity Guardian
+# Sovereign Identity Guardian
 
-A Zero-Knowledge AI Transaction Scanner that provides privacy-preserving security for Web3 transactions.
+A local demonstration of three risk scanners: email, Ethereum transaction JSON and pasted activity logs. [Download the project Q&A guide](./Sovereign-Identity-Guardian-QA.pdf).
 
-## Features
+## Run locally
 
-- 🔍 **AI-Powered Transaction Scanning**: Local AI analysis of blockchain transactions
-- 🕵️ **Privacy-First**: Zero-Knowledge Proofs for anonymous threat reporting
-- 🛡️ **Real-time Protection**: Instant malicious intent detection
-- 📧 **Email Spam Detection**: AI-based spam classification (Future Scope)
-- 🔗 **Web3 Integration**: Seamless MetaMask integration
+Use Node.js 22, npm and Python 3.11–3.13 (tested on Windows with 3.13). From the repository root:
 
-## Tech Stack
-
-### Frontend
-- React 18 + TypeScript
-- Styled Components
-- Framer Motion
-- Web3.js
-
-### Backend
-- Node.js + Express
-- MongoDB (for threat intelligence)
-- JWT Authentication
-
-### AI/ML
-- Python + Scikit-learn
-- Random Forest Classifier
-- TF-IDF Vectorization
-
-## Quick Start
-
-### Prerequisites
-- Node.js v22.13.0+
-- Python 3.13.9
-- MetaMask browser extension
-
-### Installation
-
-1. **Clone the repository**
-```bash
-git clone <repository-url>
-cd sovereign-identity-guardian
-
-
-
-sovereign-identity-guardian/
-├── ai-models/                 # Python AI models
-│   ├── email_scanner/         # Email spam detection
-│   ├── transaction_scanner/   # Transaction risk analysis
-│   ├── daily_usage_scanner/   # Activity monitoring
-│   └── data_storage.py        # Central data management
-├── backend/                   # Node.js/Express API
-│   └── src/
-│       ├── routes/            # API endpoints
-│       └── server.js          # Main server file
-├── frontend/                  # React application
-│   └── src/
-│       ├── components/        # React components
-│       └── App.js            # Main app component
-├── setup.sh                   # Installation script
-├── deploy.sh                  # Deployment script
-└── package.json              # Root package configuration
-
-
-
-npm run install:all
-
-
-
-# Terminal 1 - Backend
-npm run dev:backend
-
-# Terminal 2 - Frontend  
-npm run dev:frontend
-
-
-
-
-API Endpoints
-Backend API (http://localhost:5000)
-
-GET /api/health - Health check
-
-POST /api/scan/transaction - Scan blockchain transactions
-
-POST /api/scan/email - Scan email content
-
-POST /api/daily-usage/scan - Scan daily activities
-
-GET /api/threat-intel/malicious-addresses - Threat intelligence
-
-Frontend (http://localhost:3000)
-
-/ - Home page with all scanners
-
-/email-scanner - Email security scanner
-
-/transaction-scanner - Transaction security scanner
-
-/daily-usage-scanner - Daily activity monitor
-
-
-
-************************************
-
-TRAINING MODELS 
-cd ai-models
-source venv/bin/activate
-
-# Train all models
-python train_all_models.py
-
-# Train specific model
-python -m email_scanner.model
-python -m transaction_scanner.model
-python -m daily_usage_scanner.model
-
-# Add training data
-python accumulate_data.py
-
-
-******************************
-
-Model Files
-
-Email Scanner: ai-models/email_scanner/advanced_email_spam_model.joblib
-
-Transaction Scanner: ai-models/transaction_scanner/advanced_transaction_model.joblib
-
-Daily Usage Scanner: ai-models/daily_usage_scanner/advanced_daily_usage_model.joblib
-
-
-
+```sh
+npm run setup
+npm test
 npm run dev
+```
 
+Setup installs the JS packages, creates a root virtual environment and trains all three models. Development runs React on http://localhost:3000 and Express on http://localhost:5000. For a single server run `npm run build` then `npm start` and open http://127.0.0.1:5000. The default bind is loopback. The Bash deployment script builds a local bundle, not a hosted service.
 
+## Try the demo
 
-Production 1 : # Build and deploy
-./deploy.sh production
+- Email: compare a meeting reminder with an urgent password request containing a shortened link.
+- Transaction: load the examples without a wallet. Quantities use integer wei or hexadecimal; quote large values. Wallet lookup checks the latest confirmed Ethereum mainnet block only, not pending approvals or account history.
+- Activity: paste one line per event, such as `02:30 - Failed login attempt from unknown IP`. The app does not monitor a device.
 
-# Or manually
-npm run build
-npm start
+| API | Input |
+| --- | --- |
+| GET /api/health | API availability |
+| GET /api/ai-health | Attempts to load each local model |
+| POST /api/scan/email | emailContent |
+| POST /api/scan/transaction | transactionData object |
+| POST /api/scan/auto-scan | userAddress |
+| POST /api/daily-usage/scan | activityData and optional activityType |
 
+## Models and configuration
 
+`npm run train:ai` rebuilds local joblib artifacts under ai-models/trained. Never load untrusted joblib files. Only explicitly added samples go into ai-models/accumulated_data.json. The built-in fallback training sets have only 6 emails, 4 transactions and 16 activity examples. Scores are for demonstration, not validated probabilities. If Python fails the API identifies rule-only results.
 
+Optional backend environment settings: PORT, HOST, FRONTEND_URL (comma-separated allowed origins), ETH_RPC_URL (mainnet), PYTHON_BIN, JWT_SECRET and MODEL_ADMIN_TOKEN. Model administration requires the configured bearer token; leave unset to disable. Accounts live in memory and reset on restart. Use REACT_APP_API_URL at frontend build time for a separate API origin.
 
-
-Production 2 ( Uisng PM2 ) - Recommended for production 
-npm install -g pm2
-pm2 start ecosystem.config.js
-pm2 startup
-pm2 save
-
-
-
-
-
-Python dependencies fail 
-cd ai-models
-pip install --upgrade pip
-pip install -r requirements.txt
-
-
-
-
-
-
-AI model training fails 
-cd ai-models
-python accumulate_data.py  # Add more training data
-python train_all_models.py
-
-
-
-
-Monitoring & Logs
-Backend logs: backend/logs/
-AI model logs: ai-models/training_logs/
-Application logs: logs/ (in production)
+Never submit passwords, seed phrases or private data. Inputs are sent to Express. There is no verified zero-knowledge reporting, live threat feed or production assurance. No scanner signs or broadcasts transactions.
