@@ -1,5 +1,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
+process.env.GUARDIAN_DB = ':memory:';
+let session;
 const app = require('../src/server');
 const http = require('node:http');
 
@@ -9,10 +11,11 @@ before(async () => {
   server = http.createServer(app);
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   url = 'http://127.0.0.1:' + server.address().port + '/api';
+  session = (await request('/auth/register', { email:'scanner@example.org', username:'Scanner', password:'example-only' }, 201)).token;
 });
 after(() => server.close());
 
-async function request(path, body, expected = 200, token) {
+async function request(path, body, expected = 200, token = session) {
   const response = await fetch(url + path, {
     method: body ? 'POST' : 'GET',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + (token || '') },
@@ -92,4 +95,70 @@ test('project guide downloads as a PDF', async () => {
   assert.equal(response.status, 200);
   assert.match(response.headers.get('content-disposition'), /^attachment/);
   assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+});
+
+test('guest requests cannot invoke expensive scanners', async () => {
+  for (const path of ['/scan/email','/scan/auto-scan','/scan/transaction','/daily-usage/scan','/daily-usage/batch-scan']) {
+    await request(path, {}, 401, '');
+  }
+  await request('/ai-health', undefined, 401, '');
+  await request('/ai-models/status', undefined, 401, '');
+});
+
+test('failed files cost nothing; three conversions per network across accounts', async () => {
+  const JSZip = require('jszip');
+  const zip = new JSZip();
+  zip.file('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Example text</w:t></w:r></w:p></w:body></w:document>');
+  const word = await zip.generateAsync({type:'nodebuffer'});
+  async function convert(data, format='pdf') {
+    const body = new FormData();
+    body.append('file',new Blob([data]),'example.docx');
+    return fetch(url+'/convert/'+format,{method:'POST',body});
+  }
+  assert.equal((await convert('bad')).status,422);
+  assert.equal((await (await convert(word,'txt')).text()).trim(),'Example text');
+  for (let i=0;i<2;i++) {
+    const response = await convert(word);
+    assert.equal(response.status,200);
+    assert.equal(Buffer.from(await response.arrayBuffer()).subarray(0,5).toString(),'%PDF-');
+  }
+  assert.equal((await convert(word)).status,429);
+  const {db}=require('../src/store');
+  db.exec('UPDATE conversions SET created=created-86400001');
+  assert.equal((await request('/convert/quota')).remaining,3);
+  const body = new FormData();
+  body.append('file',new Blob(['Round trip text']),'notes.txt');
+  const response = await fetch(url+'/convert/docx',{method:'POST',body});
+  assert.equal(response.status,200);
+  const docx = Buffer.from(await response.arrayBuffer());
+  assert.equal((await (await convert(docx,'txt')).text()).trim(),'Round trip text');
+});
+
+test('recruiter sessions are unique, limited and revocable',async()=>{
+  const first=await request('/auth/recruiter',{},200,'');
+  const second=await request('/auth/recruiter',{},200,'');
+  assert.notEqual(first.user.id,second.user.id);
+  assert.equal((await request('/auth/verify',{},200,first.token)).user.demo,true);
+  await request('/ai-models/train',{},403,first.token);
+  const response=await fetch(url+'/auth/logout',{method:'POST',headers:{Authorization:'Bearer '+first.token}});
+  assert.equal(response.status,204);
+  await request('/auth/verify',{},401,first.token);
+  await request('/auth/verify',{},200,second.token);
+});
+
+test('PDF, Word, PowerPoint and Excel round trips retain text',async()=>{
+  const {db}=require('../src/store');
+  async function convert(file,name,target){
+    const body=new FormData();
+    body.append('file',new Blob([file]),name);
+    const res=await fetch(url+'/convert/'+target,{method:'POST',body});
+    assert.equal(res.status,200,name+' to '+target);
+    return Buffer.from(await res.arrayBuffer());
+  }
+  for (const format of ['pdf','docx','pptx','xlsx','xls']) {
+    db.exec('DELETE FROM conversions');
+    const file=await convert('Guardian sample\nAlpha\tBeta','demo.txt',format);
+    const text=await convert(file,'demo.'+format,'txt');
+    assert.match(text.toString(),/Guardian sample/);
+  }
 });

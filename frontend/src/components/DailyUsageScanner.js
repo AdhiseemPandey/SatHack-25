@@ -342,6 +342,11 @@ function DailyUsageScanner({ backendStatus }) {
   ];
 
   const sampleActivities = {
+    communication: `09:15 - Checked email routinely
+10:30 - Received an unexpected request for my password`,
+    work: `09:00 - Opened team documents
+14:30 - Joined a project meeting
+16:00 - Updated the weekly report`,
     browsing: `Daily Browsing Activity:
 - Visited: amazon.com, youtube.com, reddit.com
 - Search queries: "best crypto wallets", "how to secure metamask"

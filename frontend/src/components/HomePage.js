@@ -1,233 +1,57 @@
-import React from 'react';
+import React, {useState} from 'react';
+import { Link } from 'react-router-dom';
+import { ShieldCheck, ArrowRight, ArrowUpRight, FileText, Mail, Wallet, Activity, LockKeyhole, Sparkles, GraduationCap, BookOpen } from 'lucide-react';
 import { API_BASE_URL } from '../api';
-import { useNavigate } from 'react-router-dom';
-import styled from 'styled-components';
-import { motion } from 'framer-motion';
 
-const HomeContainer = styled.div`
-  min-height: 100vh;
-  padding: 26px 24px 44px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-`;
+const tools = [
+  [Mail,'Email scanner','Spot phishing links, urgent requests and suspicious messages.','/email-scanner','blue'],
+  [Wallet,'Transaction scanner','Review Ethereum transfers and token approvals before signing.','/transaction-scanner','purple'],
+  [Activity,'Activity scanner','Check a pasted activity log for unusual behavior and privacy risks.','/daily-usage-scanner','mint'],
+  [FileText,'File converter','Convert Word, PDF, PowerPoint, Excel and text files without signing in.','/convert','orange']
+];
 
-const Header = styled(motion.header)`
-  text-align: left;
-  padding: 80px 0 52px;
-  color: white;
-  max-width: 1180px;
-  width: 100%;
-`;
-
-const Title = styled.h1`
-  font-size: clamp(2.8rem, 6vw, 5.4rem);
-  font-weight: 750;
-  letter-spacing: -.065em;
-  line-height: .98;
-  margin: 18px 0;
-  max-width: 790px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 16px;
-`;
-
-const Subtitle = styled.p`
-  font-size: clamp(1rem, 2.5vw, 1.3rem);
-  color: #a9bfce;
-  font-weight: 400;
-  max-width: 660px;
-  margin: 0;
-  line-height: 1.6;
-`;
-
-const ScannerGrid = styled.div`
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
-  gap: 20px;
-  max-width: 1180px;
-  width: 100%;
-  padding: 0;
-`;
-
-const ScannerCard = styled(motion.button)`
-  background: linear-gradient(145deg, rgba(21, 39, 57, .94), rgba(12, 27, 42, .92));
-  border-radius: 18px;
-  padding: 30px;
-  box-shadow: 0 22px 45px rgba(0, 0, 0, .18);
-  border: 1px solid rgba(157, 203, 232, .15);
-  text-align: left;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  transition: all 0.3s ease;
-  min-height: 280px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-
-  &:hover {
-    border-color: rgba(100, 239, 216, .55);
-    box-shadow: 0 25px 52px rgba(0, 0, 0, .31);
-  }
-`;
-
-const ScannerIcon = styled.div`
-  font-size: 2rem;
-  margin-bottom: 22px;
-  width: 54px;
-  height: 54px;
-  display: grid;
-  place-items: center;
-  border-radius: 14px;
-  background: rgba(93, 121, 255, .16);
-`;
-
-const ScannerTitle = styled.h2`
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #f5fbff;
-  margin-bottom: 10px;
-`;
-
-const ScannerDescription = styled.p`
-  color: #9db1c0;
-  font-size: 1rem;
-  line-height: 1.5;
-  margin-bottom: 22px;
-`;
-
-const ScannerFeatures = styled.ul`
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  text-align: left;
-  width: 100%;
-`;
-
-const FeatureItem = styled.li`
-  padding: 8px 0;
-  color: #bed0db;
-  font-size: 0.9rem;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-
-  &::before {
-    content: '✓';
-    color: var(--success-color);
-    font-weight: bold;
-  }
-`;
-
-const StatusBadge = styled.div`
-  background: ${props => props.status === 'connected' ? 'rgba(35, 213, 181, .12)' : 'rgba(239, 68, 68, .16)'};
-  border: 1px solid ${props => props.status === 'connected' ? 'rgba(35, 213, 181, .35)' : 'rgba(239, 68, 68, .35)'};
-  color: ${props => props.status === 'connected' ? '#8cf7e7' : '#fca5a5'};
-  padding: 8px 13px;
-  border-radius: 8px;
-  font-size: 0.8rem;
-  font-weight: 600;
-  margin-top: 28px;
-`;
-
-function HomePage({ backendStatus }) {
-  const navigate = useNavigate();
-
-  const scanners = [
-    {
-      id: 'email',
-      icon: '📧',
-      title: 'Email Security Scanner',
-      description: 'AI-powered spam and phishing detection for emails with advanced pattern recognition.',
-      features: [
-        'Real-time spam detection',
-        'Phishing attempt identification',
-        'Suspicious link detection',
-        'Urgency and credential checks'
-      ],
-      path: '/email-scanner'
-    },
-    {
-      id: 'transaction',
-      icon: '🔗',
-      title: 'Transaction Security Scanner',
-      description: 'Blockchain transaction analysis with optional wallet lookup and threat detection.',
-      features: [
-        'Optional wallet lookup',
-        'Token operation checks',
-        'Local watchlist checks',
-        'Manual JSON scans'
-      ],
-      path: '/transaction-scanner'
-    },
-    {
-      id: 'daily-usage',
-      icon: '📊',
-      title: 'Daily Usage Scanner',
-      description: 'Daily activity log review and security threat analysis.',
-      features: [
-        'Activity pattern analysis',
-        'Behavioral threat detection',
-        'Privacy risk assessment',
-        'Pasted log analysis'
-      ],
-      path: '/daily-usage-scanner'
-    }
-  ];
-
-  const handleScannerClick = (path) => {
-    navigate(path);
-  };
-
-  return (
-    <HomeContainer>
-      <Header
-        initial={{ opacity: 0, y: -50 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8, ease: "easeOut" }}
-      >
-        <Title>🛡️ Sovereign Identity Guardian</Title>
-        <Subtitle>
-          Scan a redacted sample • Inputs are sent to the analysis server • Never paste secrets
-        </Subtitle>
-        <a style={{display: 'inline-block', marginTop: 18, color: '#76edd9'}}
-           href={`${API_BASE_URL}/project-guide.pdf`} download>
-          Download project Q&amp;A (PDF, 8 pages)
-        </a>
-      </Header>
-
-      <ScannerGrid>
-        {scanners.map((scanner, index) => (
-          <ScannerCard
-            key={scanner.id}
-            onClick={() => handleScannerClick(scanner.path)}
-            initial={{ opacity: 0, y: 50 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: index * 0.1 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-          >
-            <ScannerIcon>{scanner.icon}</ScannerIcon>
-            <ScannerTitle>{scanner.title}</ScannerTitle>
-            <ScannerDescription>{scanner.description}</ScannerDescription>
-            <ScannerFeatures>
-              {scanner.features.map((feature, idx) => (
-                <FeatureItem key={idx}>{feature}</FeatureItem>
-              ))}
-            </ScannerFeatures>
-          </ScannerCard>
-        ))}
-      </ScannerGrid>
-
-      <StatusBadge status={backendStatus}>
-        Backend: {backendStatus === 'connected' ? 'Connected' : 'Disconnected'}
-      </StatusBadge>
-    </HomeContainer>
-  );
+export default function HomePage({user,demo}) {
+  return <main>
+    <section className="wrap hero">
+      <div className="copy">
+        <span className="eyebrow"><Sparkles size={16}/> AI-powered security tools</span>
+        <h1>Safer clicks.<br/><em>Smarter tools.</em></h1>
+        <p>Check suspicious emails, review crypto transactions and convert documents in one simple workspace.</p>
+        <div className="buttons"><Link className="primary" to="/#tools">Explore tools <ArrowRight size={19}/></Link>
+          <Link className="outline" to="/convert"><FileText size={19}/>Convert a file</Link></div>
+        {!user && <div className="demoLine">{demo}<span>One click · No signup</span></div>}
+      </div>
+      <img src="/guardian.png" width="500" height="500" alt="Blue glass shield with a check mark, an envelope and a padlock"/>
+    </section>
+    <section className="catalog" id="tools"><div className="wrap">
+      <div className="sectionTitle"><h2>Your toolkit</h2><span><LockKeyhole size={15}/>{user ? 'Scanners unlocked' : 'Sign in for AI scans'}</span></div>
+      {user?.demo && <div className="tour"><ShieldCheck size={24}/><div><strong>Recruiter demo · 30-minute session</strong><p>Open a scanner and load an example, or try the sample files in the converter. No wallet or personal data needed.</p></div></div>}
+      <div className="cards">{tools.map(([Icon,title,description,path,color])=>
+        <Link className={'card '+color} to={path} key={path}>
+          <div><i><Icon size={26}/></i>{path==='/convert' ? <small>FREE</small> : <ArrowUpRight size={21}/>}</div>
+          <h3>{title}</h3><p>{description}</p>
+        </Link>)}</div>
+    </div></section>
+    <section className="wrap steps" id="how"><h2>How it works</h2>
+      <div>{[['Choose a tool','Convert three files free per network every 24 hours, or sign in for AI scans.'],['Add your input','Upload a document or paste a redacted sample. Never include passwords or private keys.'],['Review the result','Download your file or check the risk indicators. A low score is not a guarantee.']].map(([title,body],i)=>
+      <article key={title}><b>0{i+1}</b><h3>{title}</h3><p>{body}</p></article>)}</div>
+    </section>
+  </main>;
 }
 
-export default HomePage;
+export function Footer() {
+  const [tab,setTab] = useState('About us');
+  const panels = {
+    'About us': 'Sovereign Identity Guardian is a student project exploring everyday digital safety and practical document tools.',
+    'Contact': <a href="https://github.com/AdhiseemPandey/SatHack-25/issues" target="_blank" rel="noreferrer">Contact the project team on GitHub ↗</a>,
+    'Testing': <>Try the built-in scanner examples after signing in. <a href={API_BASE_URL+'/project-guide.pdf'}>Download the project Q&A (PDF)</a></>,
+    'Privacy': 'Uploads are processed in memory. We use a hashed network address to count conversions for 24 hours. People on shared Wi-Fi may share an allowance. Scans run on the server.'
+  };
+  return <footer><div className="wrap">
+    <div className="footnav"><Link className="brand" to="/"><ShieldCheck/>Guardian</Link><Link to="/">Home</Link>
+      {Object.keys(panels).map(key=><button key={key} aria-pressed={tab===key} onClick={()=>setTab(key)}>{key}</button>)}</div>
+    <div className="details" aria-live="polite">{panels[tab]}</div>
+    <div className="strip"><span><GraduationCap size={20}/>{process.env.REACT_APP_SCHOOL_NAME || 'Student project'} · Sovereign Identity Guardian</span>
+    <a href={API_BASE_URL+'/project-guide.pdf'}><BookOpen size={17}/>Project guide</a></div>
+  </div></footer>;
+}

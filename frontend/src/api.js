@@ -3,14 +3,21 @@ import axios from 'axios';
 // Development runs the API on a separate port. In production, leave this empty
 // for same-origin requests or set REACT_APP_API_URL to the public API URL.
 const configuredBaseUrl = process.env.REACT_APP_API_URL ||
-  (process.env.NODE_ENV === 'development' ? 'http://localhost:5000' : '');
+  (process.env.NODE_ENV === 'development' ? 'http://'+window.location.hostname+':5000' : '');
 
 export const API_BASE_URL = configuredBaseUrl.replace(/\/$/, '');
 
 const api = axios.create({
   baseURL: `${API_BASE_URL}/api`,
   timeout: 35000,
-  headers: { 'Content-Type': 'application/json' },
+  withCredentials: true,
+});
+
+api.interceptors.response.use(response => response, error => {
+  if (error.response?.status === 401 && !error.config.url.startsWith('/auth/')) {
+    window.dispatchEvent(new Event('session-expired'));
+  }
+  return Promise.reject(error);
 });
 
 export function getApiError(error, fallback = 'Something went wrong. Please try again.') {

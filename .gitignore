@@ -21,3 +21,4 @@ __pycache__/
 *.pyc
 ai-models/*_scanner/*.joblib
 deploy-*/
+*.sqlite*

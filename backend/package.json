@@ -9,17 +9,28 @@
     "test": "node --test test/scanners.test.js"
   },
   "dependencies": {
+    "@e965/xlsx": "^0.20.3",
+    "@fontsource/noto-sans": "^6.0.2",
     "axios": "^1.4.0",
     "bcryptjs": "^2.4.3",
+    "cfb": "^1.2.2",
     "cors": "^2.8.5",
+    "docx": "^9.23.0",
     "dotenv": "^16.3.1",
     "express": "^4.18.2",
-    "express-rate-limit": "^6.8.1",
+    "express-rate-limit": "^7.5.1",
+    "fast-xml-parser": "^5.12.2",
     "helmet": "^7.0.0",
     "jsonwebtoken": "^9.0.1",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.1",
     "mongoose": "^7.3.0",
-    "multer": "^1.4.5-lts.1",
-    "web3": "^4.1.0"
+    "multer": "^2.5.0",
+    "pdf-parse": "^2.4.5",
+    "pdfkit": "^0.21.0",
+    "pptxgenjs": "^4.0.1",
+    "web3": "^4.1.0",
+    "word-extractor": "^1.0.4"
   },
   "devDependencies": {
     "jest": "^29.5.0",

@@ -16,7 +16,7 @@ let busy = false;
 function admin(action) {
   return async (req, res) => {
     const key = process.env.MODEL_ADMIN_TOKEN;
-    if (!key || req.headers.authorization !== 'Bearer ' + key) {
+    if (!key || req.get('X-Model-Admin') !== key) {
       return res.status(403).json({ error: 'Model administrator access required' });
     }
     if (busy) return res.status(409).json({ error: 'Model update in progress' });

@@ -14,14 +14,6 @@ for scanner in email_scanner transaction_scanner daily_usage_scanner; do
   mkdir -p "$bundle/ai-models/$scanner"
   cp ai-models/"$scanner"/*.py "$bundle/ai-models/$scanner/"
 done
-cat > "$bundle/start.sh" <<'START'
-#!/usr/bin/env bash
-set -euo pipefail
-cd "$(dirname "$0")"
-npm ci --prefix backend --omit=dev
-python3 -m venv .venv
-.venv/bin/python -m pip install -r ai-models/requirements.txt
-NODE_ENV=production node backend/src/server.js
-START
+cp scripts/host-start.sh "$bundle/start.sh"
 chmod +x "$bundle/start.sh"
 echo "Local deployment bundle: $bundle"
