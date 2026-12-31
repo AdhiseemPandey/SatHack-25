@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: guardian-api
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: standard
+    numInstances: 1
+    healthCheckPath: /api/health
+    disk:
+      name: guardian-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: API_ONLY
+        value: "true"
+      - key: FRONTEND_URL
+        sync: false
+      - key: GUARDIAN_PROXY_SECRET
+        generateValue: true

@@ -12,6 +12,9 @@ Thumbs.db
 
 # Environment files
 .env
+.env.*
+!.env.example
+.vercel/
 
 # Build output
 dist/

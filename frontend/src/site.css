@@ -38,7 +38,19 @@ p{color:var(--muted)}
 .sectionTitle{margin-bottom:26px}
 h2{font-size:clamp(30px,3vw,40px)}
 .sectionTitle span,.strip span,.strip a,.back{gap:7px;font-size:14px;font-weight:650;color:var(--muted)}
-.cards,.steps>div{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
+.cards,.steps>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.privacyTool textarea{resize:vertical;width:100%;border:1px solid #ccd5e6;border-radius:12px;padding:14px;font-size:15px;font-weight:500;overflow-wrap:anywhere}
+.privacyTool textarea:read-only{background:var(--mist)}
+.privacyTool .back{margin:0;width:fit-content}
+.privacyTool .samples{justify-content:space-between}
+.privacyTool .samples button{display:flex;gap:6px;align-items:center}
+.counts{overflow-wrap:anywhere}
+.faq{padding-bottom:65px}
+.faq h2{margin-bottom:24px}
+.faq details{border-top:1px solid var(--line);padding:18px 0}
+.faq summary{cursor:pointer;font-weight:750}
+.faq p{max-width:790px;margin-top:12px}
+.faq a{color:var(--blue);text-decoration:underline}
 .card,.panel{border:1px solid var(--line);border-radius:20px;background:white;box-shadow:0 5px 14px #142b5705}
 .card{padding:25px;transition:.2s}
 .card:hover{transform:translateY(-5px);box-shadow:0 12px 25px #203d8512;border-color:#afc1ef}

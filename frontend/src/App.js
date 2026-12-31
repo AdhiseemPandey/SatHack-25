@@ -3,13 +3,16 @@ import { BrowserRouter, Routes, Route, Link, Navigate, useLocation, useNavigate 
 import { ArrowLeft, ArrowRight, ShieldCheck, LogOut, Menu, X } from 'lucide-react';
 import HomePage, { Footer } from './components/HomePage';
 import Converter from './components/Converter';
-import EmailScanner from './components/EmailScanner';
-import DailyUsageScanner from './components/DailyUsageScanner';
-import TransactionScanner from './components/TransactionScanner';
-import Web3Integration from './components/Web3Integration';
+import PrivacyTool from './components/PrivacyTool';
+import { updateHead } from './metadata';
 import api, { getApiError } from './api';
 import '@fontsource-variable/manrope';
 import './site.css';
+
+const EmailScanner = React.lazy(() => import('./components/EmailScanner'));
+const DailyUsageScanner = React.lazy(() => import('./components/DailyUsageScanner'));
+const TransactionScanner = React.lazy(() => import('./components/TransactionScanner'));
+const Web3Integration = React.lazy(() => import('./components/Web3Integration'));
 
 export function Brand() {
   return <Link to="/" className="brand"><ShieldCheck size={34} strokeWidth={2.4}/>Guardian</Link>;
@@ -50,17 +53,17 @@ function Scanner({path}) {
   const props = {backendStatus:'connected'};
   return <main className="wash"><section className="tool">
     <Link className="back" to="/#tools"><ArrowLeft size={16}/>All tools</Link>
-    <div className="panel scanner">
+    <div className="panel scanner"><React.Suspense fallback={<p role="status">Loading scanner…</p>}>
       {path === '/email-scanner' ? <EmailScanner {...props}/> : path === '/daily-usage-scanner' ?
         <DailyUsageScanner {...props}/> : <>
           <Web3Integration onWeb3Enabled={setWallet} {...props} autoConnect/>
           <TransactionScanner web3Enabled={wallet} {...props}/>
         </>}
-    </div>
+    </React.Suspense></div>
   </section></main>;
 }
 
-function Site() {
+export function Site() {
   const [user,setUser] = useState(undefined);
   const [open,setOpen] = useState(false);
   const [error,setError] = useState('');
@@ -76,6 +79,7 @@ function Site() {
   },[]);
   useEffect(() => {
     setOpen(false);
+    updateHead(location.pathname);
     if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     else window.scrollTo(0,0);
   },[location]);
@@ -101,7 +105,7 @@ function Site() {
     <header className="top"><div className="wrap bar">
       <Brand/>
       <nav className={open ? 'expanded' : ''}>
-        <Link to="/">Home</Link><Link to="/#tools">Security tools</Link><Link to="/convert">Converter</Link><Link to="/#how">How it works</Link>
+        <Link to="/">Home</Link><Link to="/#tools">All tools</Link><Link to="/convert">Converter</Link><Link to="/#how">How it works</Link>
       </nav>
       <div className="actions">{user ? <><span className="name">{user.username}</span><button className="outline" onClick={logout}>Sign out <LogOut size={16}/></button></> :
         <><Link className="signin" to="/login" state={location.state}>Sign in</Link><Link className="primary" to="/register" state={location.state}>Get started <ArrowRight size={16}/></Link></>}
@@ -112,9 +116,13 @@ function Site() {
     <Routes>
       <Route path="/" element={<HomePage user={user} demo={demo}/>}/>
       <Route path="/convert" element={<Converter/>}/>
+      <Route path="/redact" element={<PrivacyTool key="redact"/>}/>
+      <Route path="/clean-link" element={<PrivacyTool key="link" link/>}/>
       {['/register','/login'].map(path=><Route key={path} path={path} element={user ? <Navigate to="/#tools" replace/> : <Account key={path} register={path==='/register'} signedIn={setUser} demo={demo}/>}/>)}
       {['/email-scanner','/transaction-scanner','/daily-usage-scanner'].map(path=><Route key={path} path={path} element={user === undefined ? <main className="wash">Checking session…</main> : user ? <Scanner key={path} path={path}/> : <Navigate replace to="/login" state={{from:path}}/>}/>)}
-      <Route path="*" element={<Navigate to="/" replace/>}/>
+      <Route path="*" element={<main className="wash"><section className="panel account">
+        <h1>Page not found</h1><p>We couldn’t find that page.</p><Link className="outline" to="/">Back home</Link>
+      </section></main>}/>
     </Routes>
     <Footer/>
   </>;

@@ -1,0 +1,38 @@
+services:
+  guardian:
+    build:
+      context: .
+      args:
+        TARGET: full
+        REACT_APP_SITE_URL: https://${DOMAIN:?Set DOMAIN}
+        REACT_APP_SCHOOL_NAME: ${SCHOOL_NAME:-}
+    environment:
+      FRONTEND_URL: https://${DOMAIN}
+      TRUSTED_PROXY: "1"
+    restart: unless-stopped
+    volumes:
+      - accounts:/var/data
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5000/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddy_config:/config
+    depends_on:
+      guardian:
+        condition: service_healthy
+volumes:
+  accounts:
+  certificates:
+  caddy_config:

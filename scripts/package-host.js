@@ -14,7 +14,7 @@ for (const folder of ['backend/src','frontend/build']) {
     include(path.relative(process.cwd(),path.join(entry.parentPath,entry.name)));
   }
 }
-for (const file of ['README.md','Sovereign-Identity-Guardian-QA.pdf','backend/package.json',
+for (const file of ['README.md','DEPLOYMENT.md','Sovereign-Identity-Guardian-QA.pdf','backend/package.json',
   'backend/package-lock.json','ai-models/requirements.txt','ai-models/train_all_models.py',
   'ai-models/predict.py','ai-models/model_registry.py','ai-models/data_storage.py']) include(file);
 for (const model of ['email','transaction','daily_usage']) {
@@ -24,7 +24,8 @@ for (const model of ['email','transaction','daily_usage']) {
 include('scripts/host-start.sh','start.sh');
 archive.generateAsync({type:'nodebuffer',compression:'DEFLATE'}).then(async bytes => {
   const checked = await JSZip.loadAsync(bytes,{checkCRC32:true});
-  for (const name of ['start.sh','frontend/build/index.html','backend/src/server.js','frontend/build/guardian.png','frontend/build/samples/brief.docx']) {
+  for (const name of ['start.sh','frontend/build/index.html','backend/src/server.js','frontend/build/guardian.png','frontend/build/samples/brief.docx',
+    'frontend/build/redact.html','frontend/build/clean-link.html','frontend/build/convert.html','frontend/build/robots.txt']) {
     if (!checked.file(name)) throw Error('Missing '+name);
   }
   fs.writeFileSync('Guardian-hosting.zip',bytes);

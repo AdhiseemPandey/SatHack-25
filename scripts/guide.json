@@ -1,0 +1,343 @@
+[
+  {
+    "section": "PROJECT OVERVIEW",
+    "title": "Sovereign Identity Guardian",
+    "subtitle": "A browser-based second opinion for emails, Ethereum transactions and activity logs.",
+    "qa": [
+      [
+        "What problem does this project solve?",
+        "It helps a person decide what to check before trusting a message, approving a transfer or dismissing a suspicious login. It points out warning signs and suggests a next step. The person still makes the decision."
+      ],
+      [
+        "How would you explain it in an interview?",
+        "I built three security scanners behind one React interface. Express validates input, calls a Python classifier and applies explicit rules. The result shows a risk label, reasons to investigate and which kind of analysis ran."
+      ],
+      [
+        "What does the user provide?",
+        "The email scanner accepts pasted text. The transaction scanner accepts Ethereum JSON, with an optional wallet lookup. The activity scanner accepts a log with one event per line. No scanner needs a password, private key or seed phrase."
+      ],
+      [
+        "Where does the analysis happen?",
+        "React sends a request to the Express server. Node passes the input to a Python process on that server. Running everything on your own computer keeps manual scans local; a hosted server would receive the submitted text."
+      ],
+      [
+        "What can visitors do without signing in?",
+        "Visitors can convert documents, mask personal data, clean tracking links and download this guide. Only the converter uses credits. The three scanners require a regular account or a temporary recruiter session."
+      ]
+    ],
+    "example": [
+      "HOW A SCAN WORKS",
+      "React form > Express API > Python model > Risk review"
+    ]
+  },
+  {
+    "section": "FRONTEND",
+    "title": "JavaScript and React",
+    "subtitle": "Follow an email from the text box to the result card.",
+    "qa": [
+      [
+        "What is the difference between JavaScript and React?",
+        "JavaScript is the language used in the browser and in Node.js. React is a library for describing a user interface as components. This project uses JavaScript with JSX, which lets a component describe its markup alongside its logic."
+      ],
+      [
+        "How does React keep track of a scan?",
+        "A state hook stores values that can change: the text, whether the request is running, the result and any error. Updating state asks React to render again. For example, a running scan disables the button to prevent duplicate clicks."
+      ],
+      [
+        "How are props different from state?",
+        "State belongs to a component. Props are values it receives from a parent. The app passes the current user to the landing page. Each scanner keeps its own input, so typing in one form does not edit another."
+      ],
+      [
+        "What does useEffect do here?",
+        "It performs work outside rendering. The app checks the current session on startup, and listens for session expiry. The converter refreshes the free allowance when the next credit is due. Cleanup removes old listeners and timers."
+      ],
+      [
+        "Why use async, await and try/catch?",
+        "Axios returns a promise for the HTTP response. Await pauses the current async function, not the whole browser. On success the component stores the response data. On failure it stops progress and shows an error instead of presenting a risk score."
+      ]
+    ],
+    "example": [
+      "IN THE COMPONENT",
+      "const response = await securityApi.scanEmail(emailContent);\nsetResult(response.data);"
+    ]
+  },
+  {
+    "section": "BACKEND",
+    "title": "Node.js and Express",
+    "subtitle": "Trace a request across the boundary between JavaScript and Python.",
+    "qa": [
+      [
+        "What does Node.js do that React does not?",
+        "Node runs JavaScript on the server. Express maps HTTP methods and paths to functions. The server can launch Python and read trained model files without shipping those files or server configuration to the browser."
+      ],
+      [
+        "Why use POST for scans and GET for health?",
+        "A scan carries structured input in the request body. A health check only asks for status. A POST body avoids putting an email in a URL, but it is not encryption. Remote deployments still need HTTPS."
+      ],
+      [
+        "What is middleware?",
+        "Middleware runs before a route handler. Express parses JSON, Helmet sets browser security headers, CORS controls which browser origins can read responses, and a rate limiter caps requests. CORS is not a substitute for checking identity."
+      ],
+      [
+        "How do JavaScript and Python exchange data?",
+        "Node starts a fixed prediction script and writes JSON to its standard input. Python loads the selected model and writes JSON to standard output. Diagnostic prints are separated so the JavaScript JSON parser receives one valid result."
+      ],
+      [
+        "What happens if a scan cannot run?",
+        "Invalid input gets a client error, such as HTTP 400 for an empty email. If the Python model is unavailable, the API can still apply JavaScript rules. A network failure is different: without the API, the browser cannot produce a scan."
+      ]
+    ],
+    "example": [
+      "REQUEST EXAMPLE",
+      "POST /api/scan/email\n{\"emailContent\":\"Meeting moved to 2 PM. See you there.\"}"
+    ]
+  },
+  {
+    "section": "MACHINE LEARNING",
+    "title": "How the models learn",
+    "subtitle": "Training learns from labelled examples. Inference applies what was learned.",
+    "qa": [
+      [
+        "What kind of AI is implemented?",
+        "These are supervised binary classifiers, not chatbots. A training example pairs an input with 0 for ordinary or 1 for suspicious. Each scanner uses a separate scikit-learn GradientBoostingClassifier for its own feature set."
+      ],
+      [
+        "What is gradient boosting?",
+        "It builds small decision trees in sequence. Each new tree tries to reduce the mistakes left by the current ensemble. A random forest instead trains many trees more independently and combines their votes. The active training code uses boosting."
+      ],
+      [
+        "What is feature engineering?",
+        "It turns raw input into numbers. A URL count becomes an email feature, gas limit becomes a transaction feature, and the fraction of nighttime events becomes an activity feature. Prediction must use the same columns in the same order as training."
+      ],
+      [
+        "Why split the data and use a scaler?",
+        "A held-out set checks performance on examples not used to fit the model. StandardScaler learns averages and spreads from training data and reuses them at prediction time. Tree models rarely need scaling, but the saved pipeline must remain consistent."
+      ],
+      [
+        "How are models saved and loaded?",
+        "The training command stores joblib files with fitted estimators, preprocessing objects and metadata. The API loads the requested artifact for inference rather than fitting a new model on each scan. Only trusted local artifacts should be loaded."
+      ]
+    ],
+    "example": [
+      "Built-in training examples",
+      "Email: 6 total / 2 held out • Transactions: 4 / 2 • Activity: 16 / 5"
+    ]
+  },
+  {
+    "section": "SCANNER 01",
+    "title": "Email and phishing",
+    "subtitle": "A warning can come from either the classifier or an explicit rule.",
+    "qa": [
+      [
+        "How is phishing different from spam?",
+        "Spam is unwanted bulk messaging. Phishing tries to trick someone into revealing information or taking an unsafe action. A convincing targeted message can be phishing even if it looks nothing like bulk advertising."
+      ],
+      [
+        "Which clues does the scanner examine?",
+        "The model uses text length, capitalization, word counts, punctuation, links and keyword scores. The rules separately look for urgency, account verification, prizes, sensitive requests and suspicious link destinations. A link by itself is not proof of fraud."
+      ],
+      [
+        "What is TF-IDF, and is it always active?",
+        "Term frequency measures how often a term appears. Inverse document frequency reduces the weight of terms common across many messages. The optional vectorizer uses words and word pairs when at least five training emails remain after splitting. The bundled split has four, so it uses structural and keyword features only."
+      ],
+      [
+        "Can the model disagree with the rules?",
+        "Yes. Two matched rule categories or a suspicious destination can flag an email even if the model predicts ordinary mail. With a model loaded, the spam score refers to the model, while the final warning combines both decisions."
+      ],
+      [
+        "How should I handle a flagged message?",
+        "Do not follow the embedded link. Open the service through a saved bookmark or its official app, and contact the sender through a known channel. The scanner analyzes pasted content; it does not verify the sender or open attachments."
+      ]
+    ],
+    "example": [
+      "Try this redacted email",
+      "URGENT: Verify your password immediately at https://example.xyz\nLook for pressure, a credential request and a suspicious link destination."
+    ]
+  },
+  {
+    "section": "SCANNER 02",
+    "title": "Ethereum transactions",
+    "subtitle": "Read the transaction fields before interpreting the score.",
+    "qa": [
+      [
+        "What do the JSON fields mean?",
+        "The to field names the recipient. Value is an amount in wei, gas is a limit on computation, and gasPrice is a price per unit of gas in wei. Data can hold a contract call. The scanner reads these values; it does not sign or broadcast anything."
+      ],
+      [
+        "Why use strings for large amounts?",
+        "One ETH equals 10 to the power of 18 wei, beyond the range where JavaScript numbers represent every integer exactly. A decimal string or hex string preserves the input. The server validates quantities and normalizes them before analysis."
+      ],
+      [
+        "Why might a token approval deserve review?",
+        "An approval can let another address spend tokens on your behalf. The method selector 0x095ea7b3 identifies a common approve call. It is also legitimate in many apps. Verify the spender, allowance and contract rather than relying on the selector alone."
+      ],
+      [
+        "How does the transaction score work?",
+        "Rules add points for indicators such as a watchlisted recipient or a token operation. The API uses the higher of the rule score and the model risk, capped at 100. Scores from 20, 40, 60 and 80 enter low, medium, high and critical bands respectively."
+      ],
+      [
+        "Does wallet lookup see pending approvals?",
+        "No. With a connected Ethereum mainnet wallet, the API checks the latest confirmed block for an outgoing transaction. If none matches, it reports that fact. For a proposed transaction, paste its JSON manually before signing."
+      ]
+    ],
+    "example": [
+      "Worked example: rule score",
+      "40 points for a demo watchlist match + 20 for a token operation = 60.\nThat is high risk even if the model returns only 12. Review the details."
+    ]
+  },
+  {
+    "section": "SCANNER 03",
+    "title": "Activity logs and risk",
+    "subtitle": "Understand the difference between a prediction, a score and a warning.",
+    "qa": [
+      [
+        "Does this scanner monitor my device?",
+        "No. It analyzes only the activity text you submit. A line can describe a login, file access or data export. The time and wording matter, so include useful context but redact personal identifiers."
+      ],
+      [
+        "Which patterns affect the result?",
+        "The Python feature extractor checks terms such as failed login and unauthorized access, unusual hours and behavior patterns. Its composite rule score allows up to 40 content points, 30 timing points and 30 behavior points, then subtracts normal-activity signals."
+      ],
+      [
+        "How does the API choose the final label?",
+        "It takes the largest of the JavaScript rule score, the model risk and the rounded Python composite score when available. Below 40 is low, 40 to 69 is medium and 70 or above is high. The interface receives the label as text."
+      ],
+      [
+        "Why is confidence not the same as risk?",
+        "Imagine a classifier assigns 93% to ordinary and 7% to suspicious. Its confidence in the winning class is 93%, but its model risk is only 7 out of 100. Using confidence as risk would incorrectly flag a confident ordinary prediction."
+      ],
+      [
+        "What should I do with a high-risk log?",
+        "Check the original event time, device and account against trusted logs. A failed login does not prove compromise. If you find an unfamiliar successful session, revoke it, review sign-in settings and follow the account recovery process."
+      ]
+    ],
+    "example": [
+      "Compare two activity lines",
+      "09:15 - Checked email routinely / 03:15 - Unauthorized access detected\nRun them separately. Compare the reasons as well as the final labels."
+    ]
+  },
+  {
+    "section": "VIVA AND DEMO",
+    "title": "Security and evaluation",
+    "subtitle": "Explain what the project proves, where it falls short and how to improve it.",
+    "qa": [
+      [
+        "How does authentication work?",
+        "Express hashes passwords with bcrypt. SQLite persists accounts and hashed session tokens. An HttpOnly cookie identifies a session for up to 24 hours. Logout revokes it. Both React and Express restrict the three scanners to signed-in users."
+      ],
+      [
+        "What is a zero-knowledge proof? Is one generated?",
+        "It lets a prover establish a statement without revealing the underlying secret. A scan ID or encoded string does not provide that guarantee. The active scanners do not produce verified proofs, and anonymous proof reporting is disabled."
+      ],
+      [
+        "How would you measure detection quality?",
+        "Precision asks how many alerts were correct. Recall asks how many actual threats were caught. A false positive flags an ordinary input; a false negative misses a threat. Use a larger, representative holdout set before claiming real detection rates."
+      ],
+      [
+        "What do the integration tests establish?",
+        "They check model loading, input rejection, email decisions, transaction scoring, activity labels, empty-block handling and account verification. The block response is simulated for repeatability. Passing tests demonstrate the code paths, not live wallet compatibility."
+      ],
+      [
+        "What would you improve before deployment?",
+        "Collect consented and labelled data, remove duplicates before splitting, measure errors by class and tune thresholds. Use a bounded Python worker service, HTTPS and a reviewed data-retention policy."
+      ]
+    ],
+    "example": [
+      "QUICK START",
+      "npm run setup # install packages and train the three models\nnpm test # run API checks\nnpm run dev # open http://localhost:3000"
+    ]
+  },
+  {
+    "section": "PUBLIC TOOLS",
+    "title": "Documents and privacy",
+    "subtitle": "Choose when to process information locally and when to upload a file.",
+    "qa": [
+      [
+        "What does the converter actually convert?",
+        "It extracts text from TXT, DOC, DOCX, PDF, PPT, PPTX, XLS and XLSX files up to 5 MB. It writes PDF, TXT, DOCX, PPTX, XLS or XLSX. It does not reproduce layouts, pictures or formulas, or run OCR on scans."
+      ],
+      [
+        "Why use a separate Node process?",
+        "The upload stays in memory. A child process handles document libraries, with a timeout and a JavaScript heap limit. An unreadable document returns an error instead of using a credit. Process separation is not a full security sandbox."
+      ],
+      [
+        "How do three credits per day work?",
+        "SQLite stores a timestamp and a keyed digest of the client IP for each successful conversion. One SQL statement checks the rolling 24-hour count and inserts a record. People sharing an internet connection may share credits."
+      ],
+      [
+        "What does the redactor recognize?",
+        "JavaScript patterns replace common email addresses, phone numbers, IPv4 addresses and Ethereum addresses with labels. It runs in the browser. It can miss a name or mistake a long number for a phone, so review the result."
+      ],
+      [
+        "Does removing trackers make a link safe?",
+        "No. The cleaner parses an HTTP or HTTPS URL locally and removes known tracking fields. It does not visit the destination or determine whether it is trustworthy. Check the displayed hostname before you share it."
+      ]
+    ],
+    "example": [
+      "TRY IT WITHOUT A LOGIN",
+      "Paste https://example.org/guide?topic=privacy&utm_source=mail#faq\nThe result keeps topic=privacy and the #faq section."
+    ]
+  },
+  {
+    "section": "SEARCH AND PERFORMANCE",
+    "title": "How public pages are found",
+    "subtitle": "Search engines and visitors receive meaningful HTML on the first request.",
+    "qa": [
+      [
+        "What is pre-rendering?",
+        "During the build, React renders each route to HTML. A crawler can read the heading, links and explanatory copy without calling the API. The browser then hydrates the markup, attaching interactive behavior to the existing elements."
+      ],
+      [
+        "How does a crawler choose the right page?",
+        "Each public tool has its own title, description and canonical address. A canonical link indicates the preferred URL. It is a hint, not a promise that a search engine will index or rank the page."
+      ],
+      [
+        "What are structured data and social cards?",
+        "JSON-LD describes the site or web application in a machine-readable form. Open Graph tags supply a title, description and image for shared links. The same metadata is updated when React changes routes."
+      ],
+      [
+        "How are account pages kept private?",
+        "The sitemap lists only public routes. Account and scanner pages carry noindex, while the API checks the session before running a scan. Robots directives affect discovery; they are not an access control."
+      ],
+      [
+        "Why load the scanner code separately?",
+        "A visitor who only converts a file does not need the scanner interfaces or wallet code. React downloads those chunks on demand. Compare compressed initial bundle sizes to measure the effect."
+      ]
+    ],
+    "example": [
+      "CHECK A RELEASE",
+      "Inspect page source on /redact, then visit /robots.txt and /sitemap.xml.\nCheck that URLs use the deployed domain and missing pages return HTTP 404."
+    ]
+  },
+  {
+    "section": "HOSTING AND OPERATIONS",
+    "title": "Deploying Guardian",
+    "subtitle": "Two hosting options share one API, one database and the same local models.",
+    "qa": [
+      [
+        "How can a recruiter explore the app?",
+        "The Recruiter demo button creates an isolated 30-minute session without a shared password. Try the built-in examples, inspect the reasons behind a score, then sign out. Demo accounts cannot administer models."
+      ],
+      [
+        "How does the AWS deployment work?",
+        "A Linux EC2 instance runs two containers. Caddy terminates HTTPS and forwards requests to Express on an internal network. Express serves the React build, API and guide. A persistent volume keeps SQLite data across restarts."
+      ],
+      [
+        "How do Vercel and Render work together?",
+        "Vercel serves static pages and rewrites API and guide requests to a Render Docker service. The browser uses a single origin for cookies. The API checks a server-only secret before trusting the forwarded client address for quotas."
+      ],
+      [
+        "Why does the API need a persistent disk?",
+        "The account database, session records, quota history and secret salt must survive new releases. This design runs one API instance per SQLite volume. A multi-instance service would need coordinated storage and rate limiting."
+      ],
+      [
+        "What do release checks cover?",
+        "The backend suite exercises the models, authorization and document conversions. Release tests check the two browser utilities, public HTML and proxy behavior. Test the real domain, TLS, uploads and persistence again after deployment."
+      ]
+    ],
+    "example": [
+      "RELEASE CHECKLIST",
+      "Build with REACT_APP_SITE_URL set to the production HTTPS origin.\nRun npm test and npm run check:release, then verify the live deployment."
+    ]
+  }
+]

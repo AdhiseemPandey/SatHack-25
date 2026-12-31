@@ -1,0 +1,33 @@
+name: Guardian release checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DOMAIN: guardian.example.org
+      REACT_APP_SITE_URL: https://guardian.example.org
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix frontend && npm ci --prefix backend
+      - run: npm run build && npm run check:release
+      - name: Validate AWS configuration and both container variants
+        run: |
+          docker compose config --quiet
+          docker compose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile
+          docker build -t guardian-api .
+          docker build --build-arg TARGET=full --build-arg REACT_APP_SITE_URL="$REACT_APP_SITE_URL" -t guardian-full .
+      - name: Test production dependencies, models, document conversions and static routes
+        run: |
+          docker run --rm -v "$PWD/backend/test:/app/backend/test:ro" --entrypoint gosu guardian-api guardian node --test backend/test/scanners.test.js
+          docker run -d --name guardian-test -e FRONTEND_URL="$REACT_APP_SITE_URL" -p 127.0.0.1:5000:5000 guardian-full
+          curl --retry 10 --retry-connrefused --retry-delay 2 -fsS http://127.0.0.1:5000/api/health
+          curl -fsS http://127.0.0.1:5000/sitemap.xml | grep -Fq "$REACT_APP_SITE_URL/convert"
+          curl -fsS http://127.0.0.1:5000/redact | grep -q 'Personal data redactor'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:5000/not-found)" = 404
+          docker exec guardian-test test -s /var/data/guardian.sqlite

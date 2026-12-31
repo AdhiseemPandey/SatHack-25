@@ -16,6 +16,8 @@
     "train:ai": "node scripts/models.js train",
     "setup": "npm install && npm run install:all && npm run train:ai",
     "test": "npm --prefix backend test",
+    "check:release": "node --test scripts/check-release.mjs",
+    "guide": "node scripts/build-guide.js",
     "deploy": "bash deploy.sh"
   },
   "keywords": [
@@ -32,7 +34,7 @@
     "concurrently": "^7.6.0"
   },
   "engines": {
-    "node": ">=16.0.0",
+    "node": ">=22.13.0",
     "npm": ">=7.0.0"
   },
   "dependencies": {

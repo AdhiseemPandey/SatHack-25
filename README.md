@@ -1,6 +1,8 @@
 # Sovereign Identity Guardian
 
-A local demonstration of three risk scanners: email, Ethereum transaction JSON and pasted activity logs. [Download the project Q&A guide](./Sovereign-Identity-Guardian-QA.pdf).
+Six tools for email, Ethereum transaction and activity risk checks, document conversion, personal data redaction and tracking link cleanup. [Download the project Q&A guide](./Sovereign-Identity-Guardian-QA.pdf).
+
+**Hosting:** [Deploy on AWS EC2 or Vercel with Render](./DEPLOYMENT.md). Set REACT_APP_SITE_URL to the public HTTPS origin before building to generate canonical links and a sitemap. Run `npm run check:release` after the build to test public HTML, private indexing rules and the API proxy.
 
 ## Run locally
 
@@ -15,6 +17,8 @@ npm run dev
 Setup installs the JS packages, creates a root virtual environment and trains all three models. Development runs React on http://localhost:3000 and Express on http://localhost:5000. For a single server run `npm run build` then `npm start` and open http://127.0.0.1:5000. The default bind is loopback. The Bash deployment script builds a local bundle, not a hosted service.
 
 ## Public and member tools
+
+The redactor and link cleaner work entirely in the browser without consuming conversion credits. Redaction is pattern-based; review results before sharing. Removing trackers does not establish that a URL is safe.
 
 The landing page, guide and converter are public. The Recruiter demo button opens an isolated, expiring scanner session. Registration creates an account and a 24-hour session. Scans and model health require a session cookie or the bearer token from login. Sign-out revokes the session. Cookies are HttpOnly and SameSite=Lax.
 

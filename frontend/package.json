@@ -1,16 +1,18 @@
 {
   "name": "sovereign-identity-guardian-frontend",
   "version": "1.0.0",
-  "description": "AI-Powered ZK-Proof Security Scanner",
+  "description": "Guardian security, privacy and document tools",
   "main": "src/index.js",
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
+    "postbuild": "node scripts/prerender.js",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^6.0.0",
+    "@vercel/functions": "^4.0.10",
     "axios": "^1.3.0",
     "framer-motion": "^8.5.0",
     "lucide-react": "^1.98.0",

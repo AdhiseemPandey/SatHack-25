@@ -13,7 +13,10 @@ const { modelHealth } = require('./routes/aiModels');
 
 const app = express();
 const { requireUser } = require('./routes/auth');
-if (process.env.TRUSTED_PROXY) app.set('trust proxy', process.env.TRUSTED_PROXY);
+const proxySecret = process.env.GUARDIAN_PROXY_SECRET;
+if (proxySecret || process.env.TRUSTED_PROXY === '1') app.set('trust proxy', 1);
+else if (process.env.TRUSTED_PROXY) app.set('trust proxy', process.env.TRUSTED_PROXY);
+if (process.env.API_ONLY === 'true' && !proxySecret) throw Error('Missing GUARDIAN_PROXY_SECRET');
 const PORT = process.env.PORT || 5000;
 
 // Security Middleware
@@ -21,12 +24,27 @@ app.use(helmet({
   contentSecurityPolicy: {
     directives: {
       defaultSrc: ["'self'"],
+      // Do not force a loopback HTTP redirect onto a nonexistent TLS port.
+      upgradeInsecureRequests: process.env.COOKIE_SECURE === 'true' ? [] : null,
       styleSrc: ["'self'", "'unsafe-inline'"],
       scriptSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", "data:", "https:"]
     }
   }
 }));
+
+app.use('/api', (req, res, next) => {
+  res.set({'Cache-Control':'private, no-store','X-Robots-Tag':'noindex'});
+  if (req.path === '/health' && req.method === 'GET') return next();
+  if (proxySecret) {
+    const client = req.get('x-guardian-client');
+    if (req.get('x-guardian-proxy') !== proxySecret || !require('node:net').isIP(client)) {
+      return res.status(403).json({error:'Please access the API through the Guardian site.'});
+    }
+    req.headers['x-forwarded-for'] = client;
+  }
+  next();
+});
 
 // CORS Configuration. FRONTEND_URL supports a comma-separated allowlist.
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:3000,http://localhost:3001')
@@ -37,11 +55,17 @@ app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin) || origin === `http://localhost:${PORT}` || origin === `http://127.0.0.1:${PORT}` ||
         (process.env.NODE_ENV !== 'production' && /^http:\/\/(localhost|127\.0\.0\.1):300[01]$/.test(origin))) return callback(null, true);
-    return callback(new Error('Origin is not allowed by CORS'));
+    return callback(Object.assign(new Error('Origin is not allowed by CORS'), {status:403}));
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Model-Admin']
+}));
+
+app.get('/api/health', (req,res) => res.json({
+  status:'OK', service:'Sovereign Identity Guardian API', version:'1.0.0',
+  timestamp:new Date().toISOString(), environment:process.env.NODE_ENV,
+  features:['email-scanner','transaction-scanner','daily-usage-scanner','convert']
 }));
 
 // Rate Limiting
@@ -62,18 +86,6 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 app.use((req, res, next) => {
   console.log(`${new Date().toISOString()} - ${req.method} ${req.path}`);
   next();
-});
-
-// Health Check Endpoint
-app.get('/api/health', (req, res) => {
-  res.status(200).json({
-    status: 'OK',
-    timestamp: new Date().toISOString(),
-    service: 'Sovereign Identity Guardian API',
-    version: '1.0.0',
-    environment: process.env.NODE_ENV,
-    features: ['email-scanner', 'transaction-scanner', 'daily-usage-scanner']
-  });
 });
 
 app.use('/api/convert', require('./routes/convert'));
@@ -117,9 +129,14 @@ app.get('/project-guide.pdf', (req, res) => {
 // A local .env can specify development even when serving a production build.
 const frontendBuildPath = path.join(__dirname, '../../frontend/build');
 const indexPage = path.join(frontendBuildPath, 'index.html');
-if (fs.existsSync(indexPage)) {
-  app.use(express.static(frontendBuildPath));
-  app.get('*', (req, res) => res.sendFile(indexPage));
+if (process.env.API_ONLY !== 'true' && fs.existsSync(indexPage)) {
+  app.get(/^\/(convert|clean-link|redact|login|register|email-scanner|transaction-scanner|daily-usage-scanner)\/$/, (req,res) =>
+    res.redirect(301, '/' + req.params[0]));
+  app.get(/^\/(index|convert|clean-link|redact|login|register|email-scanner|transaction-scanner|daily-usage-scanner)\.html$/, (req,res) =>
+    res.redirect(301, req.params[0] === 'index' ? '/' : '/' + req.params[0]));
+  app.use('/static', express.static(path.join(frontendBuildPath,'static'), {immutable:true, maxAge:'1y'}));
+  app.use(express.static(frontendBuildPath, {extensions:['html']}));
+  app.get('*', (req, res) => res.status(404).sendFile(path.join(frontendBuildPath,'404.html')));
 }
 
 // Global 404 Handler (for non-API routes)
@@ -144,6 +161,7 @@ app.use('*', (req, res) => {
 
 // Global Error Handler
 app.use((error, req, res, next) => {
+  if (error.status === 403) return res.status(403).json({error:'Origin not allowed.'});
   console.error('Request failed:', error.type || error.name);
   
   // Handle JSON parsing errors
